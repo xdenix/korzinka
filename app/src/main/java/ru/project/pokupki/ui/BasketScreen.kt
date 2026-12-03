@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +44,8 @@ import ru.project.pokupki.data.BasketLine
 fun BasketScreen(
     lines: List<BasketLine>,
     sectionOrder: List<String>,
+    onBack: () -> Unit,
+    onCreateList: () -> Unit,
     onOpenCatalog: () -> Unit,
     onShare: () -> Unit,
     onChecked: (String, Boolean) -> Unit,
@@ -44,6 +54,7 @@ fun BasketScreen(
     onRemove: (String) -> Unit,
     onSaveList: () -> Unit,
     onOpenSaved: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
     val grouped = lines
@@ -53,16 +64,47 @@ fun BasketScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
+            var menuOpen by remember { mutableStateOf(false) }
             TopAppBar(
                 colors = pokupkiBarColors(),
-                title = { Text("Корзина") },
+                title = { Text("Список покупок") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    }
+                },
                 actions = {
-                    TextButton(onClick = onOpenSaved) { Text("Списки", color = Color.White) }
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.Menu, contentDescription = "Меню")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Создать список покупок") },
+                            onClick = {
+                                menuOpen = false
+                                onCreateList()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Сохранённые списки") },
+                            onClick = {
+                                menuOpen = false
+                                onOpenSaved()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Настройки") },
+                            onClick = {
+                                menuOpen = false
+                                onOpenSettings()
+                            },
+                        )
+                    }
                     IconButton(onClick = onShare, enabled = lines.isNotEmpty()) {
                         Icon(Icons.Filled.Share, contentDescription = "Поделиться")
                     }
                     IconButton(onClick = onOpenCatalog) {
-                        Icon(Icons.Filled.Add, contentDescription = "Каталог")
+                        Icon(Icons.Filled.Add, contentDescription = "Добавить покупку")
                     }
                 },
             )
@@ -73,19 +115,20 @@ fun BasketScreen(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Корзина пуста.")
-                Text("Добавьте товары из каталога, а купленное вычёркивайте.")
+                Text("Список пуст.")
+                Text("Добавьте покупки из каталога. Лишние убирайте крестиком у строки.")
                 Button(
                     onClick = onOpenCatalog,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
-                ) { Text("Открыть каталог") }
-                TextButton(onClick = onOpenSaved) { Text("Сохранённые списки") }
+                ) { Text("Добавить покупку") }
+                TextButton(onClick = onSaveList) { Text("Сохранить список") }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
                 item {
-                    TextButton(onClick = onSaveList, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        Text("Сохранить список")
+                    Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = onOpenCatalog) { Text("Добавить покупку") }
+                        TextButton(onClick = onSaveList) { Text("Сохранить список") }
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
@@ -135,7 +178,7 @@ private fun BasketRow(
             Text("+")
         }
         IconButton(onClick = { onRemove(line.id) }) {
-            Icon(Icons.Filled.Close, contentDescription = "Убрать")
+            Icon(Icons.Filled.Close, contentDescription = "Убрать покупку")
         }
     }
 }

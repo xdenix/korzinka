@@ -1,7 +1,12 @@
 package ru.project.pokupki
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -30,8 +35,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.project.pokupki.ui.BasketScreen
 import ru.project.pokupki.ui.CatalogScreen
 import ru.project.pokupki.ui.GroceryWatermark
+import ru.project.pokupki.ui.AboutScreen
+import ru.project.pokupki.ui.MenuScreen
 import ru.project.pokupki.ui.PokupkiTheme
+import ru.project.pokupki.ui.SaveListScreen
 import ru.project.pokupki.ui.SavedListsScreen
+import ru.project.pokupki.ui.SettingsScreen
 import ru.project.pokupki.ui.SplashScreen
 
 class MainActivity : ComponentActivity() {
@@ -63,16 +72,20 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val greetingPending by viewModel.greetingPending.collectAsStateWithLifecycle()
     val savedLists by viewModel.savedLists.collectAsStateWithLifecycle()
+    val autoUpdate by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
+    val updateOffer by viewModel.updateOffer.collectAsStateWithLifecycle()
+    val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
+    val updateChecking by viewModel.updateChecking.collectAsStateWithLifecycle()
+    val installRequest by viewModel.installRequest.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var catalogOpen by rememberSaveable { mutableStateOf(false) }
-    var savedOpen by rememberSaveable { mutableStateOf(false) }
-    var saveDialog by remember { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf("menu") }
+    var settingsBack by rememberSaveable { mutableStateOf("menu") }
     var unitLine by rememberSaveable { mutableStateOf<String?>(null) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        delay(1600)
+        delay(2400)
         showSplash = false
     }
     if (showSplash) {
@@ -80,7 +93,16 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
         return
     }
 
-    LaunchedEffect(link) { viewModel.openLink(link) }
+    LaunchedEffect(Unit) { viewModel.checkOnStart() }
+    LaunchedEffect(installRequest) {
+        val path = installRequest ?: return@LaunchedEffect
+        viewModel.consumeInstall()
+        installUpdate(context, File(path))
+    }
+    LaunchedEffect(link) {
+        viewModel.openLink(link)
+        if (!link.isNullOrBlank() && link.contains("pokupki://basket")) screen = "list"
+    }
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
         snackbar.showSnackbar(text)
@@ -89,42 +111,80 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
 
     GroceryWatermark {
     Box(modifier = Modifier.fillMaxSize()) {
-    if (catalogOpen) {
-        CatalogScreen(
+    when (screen) {
+        "catalog" -> CatalogScreen(
             sections = catalog,
-            onBack = { catalogOpen = false },
+            addedKeys = basket.map { "${it.sectionId}|${it.name.lowercase()}" }.toSet(),
+            onBack = { screen = "list" },
             onAdd = { product, section -> viewModel.addToBasket(product, section) },
             onAddSection = viewModel::addSection,
             onAddProduct = viewModel::addProduct,
         )
-    } else if (savedOpen) {
-        SavedListsScreen(
+        "saved" -> SavedListsScreen(
             lists = savedLists,
-            onBack = { savedOpen = false },
+            onBack = { screen = "menu" },
             onOpen = { id ->
                 viewModel.openSaved(id)
-                savedOpen = false
+                screen = "list"
             },
             onDelete = viewModel::deleteSaved,
         )
-    } else {
-        BasketScreen(
+        "save" -> SaveListScreen(
+            onBack = { screen = "list" },
+            onSave = { title ->
+                val error = viewModel.saveCurrentList(title)
+                if (error == null) screen = "list"
+                error
+            },
+        )
+        "list" -> BasketScreen(
             lines = basket,
             sectionOrder = catalog.map { it.name },
-            onOpenCatalog = { catalogOpen = true },
-            onOpenSaved = { savedOpen = true },
-            onSaveList = { saveDialog = true },
+            onBack = { screen = "menu" },
+            onCreateList = { viewModel.startNewList() },
+            onOpenCatalog = { screen = "catalog" },
+            onOpenSaved = { screen = "saved" },
+            onSaveList = { screen = "save" },
             onShare = {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, viewModel.shareText())
                 }
-                context.startActivity(Intent.createChooser(send, "Поделиться корзиной"))
+                context.startActivity(Intent.createChooser(send, "Поделиться списком"))
             },
             onChecked = viewModel::setChecked,
             onQuantity = viewModel::setQuantity,
             onUnit = { unitLine = it },
             onRemove = viewModel::remove,
+            onOpenSettings = {
+                settingsBack = "list"
+                screen = "settings"
+            },
+        )
+        "settings" -> SettingsScreen(
+            onBack = { screen = settingsBack },
+            onAbout = { screen = "about" },
+        )
+        "about" -> AboutScreen(
+            autoUpdate = autoUpdate,
+            status = updateStatus,
+            checking = updateChecking,
+            onBack = { screen = "settings" },
+            onAutoUpdate = viewModel::setAutoUpdate,
+            onCheck = { viewModel.checkForUpdate(manual = true) },
+        )
+        else -> MenuScreen(
+            hasDraft = basket.isNotEmpty(),
+            onCreate = {
+                viewModel.startNewList()
+                screen = "list"
+            },
+            onOpenDraft = { screen = "list" },
+            onOpenSaved = { screen = "saved" },
+            onOpenSettings = {
+                settingsBack = "menu"
+                screen = "settings"
+            },
         )
     }
         SnackbarHost(
@@ -146,23 +206,23 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
             dismissButton = {
                 TextButton(onClick = {
                     viewModel.finishGreeting()
-                    catalogOpen = false
-                    savedOpen = true
+                    screen = "saved"
                 }) { Text("Нет") }
             },
         )
     }
-    if (saveDialog) {
-        NameEntryDialog(
-            title = "Сохранить список",
-            label = "Название",
-            confirm = "Сохранить",
-            onSave = { title ->
-                val error = viewModel.saveCurrentList(title)
-                if (error == null) saveDialog = false
-                error
+    val offer = updateOffer
+    if (userName.isNotBlank() && !greetingPending && offer != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissUpdate,
+            title = { Text("Доступно обновление") },
+            text = { Text("Версия ${offer.version} от ${offer.date}") },
+            confirmButton = {
+                TextButton(onClick = viewModel::downloadUpdate, enabled = !updateChecking) { Text("Скачать") }
             },
-            onDismiss = { saveDialog = false },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissUpdate) { Text("Позже") }
+            },
         )
     }
     if (unitLine != null) {
@@ -177,6 +237,21 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
             },
         )
     }
+}
+
+private fun installUpdate(context: android.content.Context, file: File) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
+        )
+        return
+    }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(intent)
 }
 
 @Composable

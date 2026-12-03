@@ -1,9 +1,11 @@
 package ru.project.pokupki.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -28,7 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.data.CatalogProduct
 import ru.project.pokupki.data.CatalogSection
@@ -37,6 +41,7 @@ import ru.project.pokupki.data.CatalogSection
 @Composable
 fun CatalogScreen(
     sections: List<CatalogSection>,
+    addedKeys: Set<String>,
     onBack: () -> Unit,
     onAdd: (CatalogProduct, String) -> Unit,
     onAddSection: (String) -> String?,
@@ -86,12 +91,14 @@ fun CatalogScreen(
                     )
                 }
                 items(section.products, key = { it.id }) { product ->
+                    val added = product.addedKey() in addedKeys
                     TextButton(
                         onClick = { onAdd(product, section.name) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text(product.name, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        if (added) StrawberryMark()
                     }
                 }
             }
@@ -200,6 +207,35 @@ private fun ProductDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
+
+@Composable
+private fun StrawberryMark() {
+    Canvas(Modifier.size(22.dp)) {
+        val w = size.width
+        val h = size.height
+        val body = Path().apply {
+            moveTo(w * 0.50f, h * 0.30f)
+            cubicTo(w * 0.96f, h * 0.46f, w * 0.84f, h * 0.96f, w * 0.50f, h * 0.98f)
+            cubicTo(w * 0.16f, h * 0.96f, w * 0.04f, h * 0.46f, w * 0.50f, h * 0.30f)
+            close()
+        }
+        drawPath(body, Color(0xFFE23D4A))
+        drawCircle(Color(0xFF2E8B45), w * 0.14f, Offset(w * 0.34f, h * 0.26f))
+        drawCircle(Color(0xFF43B35A), w * 0.15f, Offset(w * 0.50f, h * 0.16f))
+        drawCircle(Color(0xFF2E8B45), w * 0.14f, Offset(w * 0.66f, h * 0.26f))
+        listOf(
+            Offset(w * 0.40f, h * 0.55f),
+            Offset(w * 0.60f, h * 0.50f),
+            Offset(w * 0.48f, h * 0.70f),
+            Offset(w * 0.66f, h * 0.72f),
+            Offset(w * 0.34f, h * 0.76f),
+        ).forEach { seed ->
+            drawCircle(Color(0xFFFFE08A), w * 0.035f, seed)
+        }
+    }
+}
+
+private fun CatalogProduct.addedKey(): String = "$sectionId|${name.lowercase()}"
 
 private fun filterCatalog(sections: List<CatalogSection>, query: String): List<CatalogSection> {
     val needle = query.trim()

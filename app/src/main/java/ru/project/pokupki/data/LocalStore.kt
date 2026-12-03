@@ -11,6 +11,7 @@ class LocalStore(context: Context) {
     private val extrasFile = File(context.filesDir, "catalog-extras.json")
     private val listsFile = File(context.filesDir, "saved-lists.json")
     private val profileFile = File(context.filesDir, "profile.txt")
+    private val autoUpdateFile = File(context.filesDir, "auto-update.txt")
 
     fun loadBasket(): List<BasketLine> = read(basketFile, emptyList())
 
@@ -28,6 +29,12 @@ class LocalStore(context: Context) {
 
     fun saveName(name: String) {
         profileFile.writeText(name.trim())
+    }
+
+    fun loadAutoUpdate(): Boolean = if (autoUpdateFile.exists()) autoUpdateFile.readText().trim() != "0" else true
+
+    fun saveAutoUpdate(enabled: Boolean) {
+        autoUpdateFile.writeText(if (enabled) "1" else "0")
     }
 
     fun loadLists(): List<SavedList> = read(listsFile, emptyList())

@@ -18,9 +18,13 @@ import ru.project.pokupki.data.CatalogProduct
 import ru.project.pokupki.data.CatalogSection
 import ru.project.pokupki.data.ExtraProduct
 import ru.project.pokupki.data.LocalStore
+import ru.project.pokupki.data.RemoteUpdate
 import ru.project.pokupki.data.SavedList
 import ru.project.pokupki.data.SharedLine
+import ru.project.pokupki.data.UpdateChecker
+import ru.project.pokupki.data.UpdateResult
 import ru.project.pokupki.data.slug
+import java.io.IOException
 import java.util.UUID
 
 class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
@@ -31,7 +35,13 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     private val name = MutableStateFlow(store.loadName())
     private val askGreeting = MutableStateFlow(name.value.isNotBlank())
     private val notice = MutableStateFlow<String?>(null)
+    private val autoUpdate = MutableStateFlow(store.loadAutoUpdate())
+    private val offer = MutableStateFlow<RemoteUpdate?>(null)
+    private val updateNote = MutableStateFlow<String?>(null)
+    private val updateBusy = MutableStateFlow(false)
+    private val installPath = MutableStateFlow<String?>(null)
     private var openedLink: String? = null
+    private var autoChecked = false
 
     val catalog = extras
         .map { mergeCatalog(it) }
@@ -42,6 +52,11 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     val userName = name.asStateFlow()
     val greetingPending = askGreeting.asStateFlow()
     val message = notice.asStateFlow()
+    val autoUpdateEnabled = autoUpdate.asStateFlow()
+    val updateOffer = offer.asStateFlow()
+    val updateStatus = updateNote.asStateFlow()
+    val updateChecking = updateBusy.asStateFlow()
+    val installRequest = installPath.asStateFlow()
 
     fun setName(raw: String): String? {
         val clean = raw.trim().take(24)
@@ -56,11 +71,71 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         askGreeting.value = false
     }
 
+    fun setAutoUpdate(enabled: Boolean) {
+        autoUpdate.value = enabled
+        viewModelScope.launch(Dispatchers.IO) { store.saveAutoUpdate(enabled) }
+        if (enabled) checkForUpdate(manual = false)
+    }
+
+    fun checkOnStart() {
+        if (autoChecked || !autoUpdate.value) return
+        autoChecked = true
+        checkForUpdate(manual = false)
+    }
+
+    fun checkForUpdate(manual: Boolean) {
+        if (updateBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            updateBusy.value = true
+            if (manual) updateNote.value = "Проверяем обновления…"
+            when (val result = UpdateChecker.check()) {
+                UpdateResult.UpToDate -> if (manual) updateNote.value = "Установлена последняя версия"
+                is UpdateResult.Available -> {
+                    offer.value = result.remote
+                    if (manual) updateNote.value = "Найдена версия ${result.remote.version}"
+                }
+                is UpdateResult.Failed -> if (manual) updateNote.value = result.message
+            }
+            updateBusy.value = false
+        }
+    }
+
+    fun dismissUpdate() {
+        offer.value = null
+    }
+
+    fun downloadUpdate() {
+        val url = offer.value?.url ?: return
+        if (updateBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            updateBusy.value = true
+            updateNote.value = "Скачиваем обновление…"
+            try {
+                val file = UpdateChecker.download(getApplication(), url)
+                installPath.value = file.absolutePath
+                offer.value = null
+                updateNote.value = "Открываем установку"
+            } catch (error: IOException) {
+                updateNote.value = "Не удалось скачать обновление"
+            } finally {
+                updateBusy.value = false
+            }
+        }
+    }
+
+    fun consumeInstall() {
+        installPath.value = null
+    }
+
+    fun startNewList() {
+        updateLines { emptyList() }
+    }
+
     fun saveCurrentList(title: String): String? {
         val clean = title.trim().take(40)
         if (clean.isBlank()) return "Введите название списка"
         val current = lines.value
-        if (current.isEmpty()) return "Корзина пуста"
+        if (current.isEmpty()) return "Список пуст"
         val next = listOf(
             SavedList(id = UUID.randomUUID().toString(), title = clean, lines = current),
         ) + saved.value
