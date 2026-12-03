@@ -1,0 +1,62 @@
+package ru.project.pokupki.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CatalogSection(
+    val id: String,
+    val name: String,
+    val products: List<CatalogProduct>,
+)
+
+@Serializable
+data class CatalogProduct(
+    val id: String,
+    val name: String,
+    val sectionId: String,
+)
+
+@Serializable
+data class BasketLine(
+    val id: String,
+    val name: String,
+    val sectionId: String,
+    val sectionName: String,
+    val quantity: Int = 1,
+    val unit: String = "шт",
+    val checked: Boolean = false,
+)
+
+@Serializable
+data class SharedLine(
+    val name: String,
+    val category: String,
+    val quantity: Int = 1,
+    val unit: String = "шт",
+    val checked: Boolean = false,
+)
+
+@Serializable
+data class SharedPayload(
+    val v: Int = 1,
+    val lines: List<SharedLine> = emptyList(),
+)
+
+@Serializable
+data class CatalogExtras(
+    val sections: List<String> = emptyList(),
+    val products: List<ExtraProduct> = emptyList(),
+)
+
+@Serializable
+data class ExtraProduct(
+    val name: String,
+    val section: String,
+)
+
+@Serializable
+data class SavedList(
+    val id: String,
+    val title: String,
+    val lines: List<BasketLine> = emptyList(),
+)

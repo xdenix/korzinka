@@ -1,0 +1,214 @@
+package ru.project.pokupki.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import ru.project.pokupki.data.CatalogProduct
+import ru.project.pokupki.data.CatalogSection
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CatalogScreen(
+    sections: List<CatalogSection>,
+    onBack: () -> Unit,
+    onAdd: (CatalogProduct, String) -> Unit,
+    onAddSection: (String) -> String?,
+    onAddProduct: (String, String) -> String?,
+) {
+    var query by remember { mutableStateOf("") }
+    var sectionDialog by remember { mutableStateOf(false) }
+    var productDialog by remember { mutableStateOf(false) }
+    val visible = remember(sections, query) { filterCatalog(sections, query) }
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                colors = pokupkiBarColors(),
+                title = { Text("Каталог") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    singleLine = true,
+                    label = { Text("Найти товар") },
+                )
+                TextButton(onClick = { sectionDialog = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text("Добавить раздел")
+                }
+                TextButton(onClick = { productDialog = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text("Добавить товар")
+                }
+            }
+            visible.forEach { section ->
+                item(key = "h-${section.id}") {
+                    Text(
+                        text = section.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                items(section.products, key = { it.id }) { product ->
+                    TextButton(
+                        onClick = { onAdd(product, section.name) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Text(product.name, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (sectionDialog) {
+        NameDialog(
+            title = "Новый раздел",
+            label = "Название",
+            onDismiss = { sectionDialog = false },
+            onSave = { name ->
+                val error = onAddSection(name)
+                if (error == null) sectionDialog = false
+                error
+            },
+        )
+    }
+    if (productDialog) {
+        ProductDialog(
+            sections = sections,
+            onDismiss = { productDialog = false },
+            onSave = { name, section ->
+                val error = onAddProduct(name, section)
+                if (error == null) productDialog = false
+                error
+            },
+        )
+    }
+}
+
+@Composable
+private fun NameDialog(
+    title: String,
+    label: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> String?,
+) {
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(label) }, singleLine = true)
+                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { error = onSave(name) }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProductDialog(
+    sections: List<CatalogSection>,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> String?,
+) {
+    var name by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf(sections.firstOrNull()?.name.orEmpty()) }
+    var expanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Новый товар") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                    OutlinedTextField(
+                        value = section,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Раздел") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth().padding(top = 8.dp),
+                    )
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        sections.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.name) },
+                                onClick = {
+                                    section = item.name
+                                    expanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { error = onSave(name, section) }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+private fun filterCatalog(sections: List<CatalogSection>, query: String): List<CatalogSection> {
+    val needle = query.trim()
+    if (needle.isBlank()) return sections
+    return sections.mapNotNull { section ->
+        if (section.name.contains(needle, ignoreCase = true)) section
+        else {
+            val products = section.products.filter { it.name.contains(needle, ignoreCase = true) }
+            if (products.isEmpty()) null else section.copy(products = products)
+        }
+    }
+}

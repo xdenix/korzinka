@@ -1,0 +1,245 @@
+package ru.project.pokupki
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import ru.project.pokupki.data.BasketLine
+import ru.project.pokupki.data.BasketLink
+import ru.project.pokupki.data.CatalogDefaults
+import ru.project.pokupki.data.CatalogExtras
+import ru.project.pokupki.data.CatalogProduct
+import ru.project.pokupki.data.CatalogSection
+import ru.project.pokupki.data.ExtraProduct
+import ru.project.pokupki.data.LocalStore
+import ru.project.pokupki.data.SavedList
+import ru.project.pokupki.data.SharedLine
+import ru.project.pokupki.data.slug
+import java.util.UUID
+
+class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = LocalStore(app)
+    private val extras = MutableStateFlow(store.loadExtras())
+    private val lines = MutableStateFlow(store.loadBasket())
+    private val saved = MutableStateFlow(store.loadLists())
+    private val name = MutableStateFlow(store.loadName())
+    private val askGreeting = MutableStateFlow(name.value.isNotBlank())
+    private val notice = MutableStateFlow<String?>(null)
+    private var openedLink: String? = null
+
+    val catalog = extras
+        .map { mergeCatalog(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mergeCatalog(extras.value))
+
+    val basket = lines.asStateFlow()
+    val savedLists = saved.asStateFlow()
+    val userName = name.asStateFlow()
+    val greetingPending = askGreeting.asStateFlow()
+    val message = notice.asStateFlow()
+
+    fun setName(raw: String): String? {
+        val clean = raw.trim().take(24)
+        if (clean.isBlank()) return "Введите имя"
+        name.value = clean
+        askGreeting.value = false
+        viewModelScope.launch(Dispatchers.IO) { store.saveName(clean) }
+        return null
+    }
+
+    fun finishGreeting() {
+        askGreeting.value = false
+    }
+
+    fun saveCurrentList(title: String): String? {
+        val clean = title.trim().take(40)
+        if (clean.isBlank()) return "Введите название списка"
+        val current = lines.value
+        if (current.isEmpty()) return "Корзина пуста"
+        val next = listOf(
+            SavedList(id = UUID.randomUUID().toString(), title = clean, lines = current),
+        ) + saved.value
+        saved.value = next
+        viewModelScope.launch(Dispatchers.IO) { store.saveLists(next) }
+        notice.value = "Список «$clean» сохранён"
+        return null
+    }
+
+    fun openSaved(id: String) {
+        val list = saved.value.firstOrNull { it.id == id } ?: return
+        val copy = list.lines.map { it.copy(id = UUID.randomUUID().toString(), checked = false) }
+        lines.value = copy
+        viewModelScope.launch(Dispatchers.IO) { store.saveBasket(copy) }
+        notice.value = "Открыт список «${list.title}»"
+    }
+
+    fun deleteSaved(id: String) {
+        val next = saved.value.filterNot { it.id == id }
+        saved.value = next
+        viewModelScope.launch(Dispatchers.IO) { store.saveLists(next) }
+    }
+
+    fun openLink(text: String?) {
+        if (text.isNullOrBlank() || !text.contains("pokupki://basket")) return
+        if (text == openedLink) return
+        openedLink = text
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val imported = BasketLink.decode(text).map { it.toLine() }
+                lines.value = imported
+                store.saveBasket(imported)
+                notice.value = "Открыта корзина из ссылки"
+            } catch (error: IllegalArgumentException) {
+                notice.value = error.message ?: "Ссылка повреждена"
+            }
+        }
+    }
+
+    fun consumeMessage() {
+        notice.value = null
+    }
+
+    fun addToBasket(product: CatalogProduct, sectionName: String) {
+        updateLines { current ->
+            val index = current.indexOfFirst {
+                it.name.equals(product.name, ignoreCase = true) && it.sectionId == product.sectionId && !it.checked
+            }
+            if (index >= 0) {
+                current.toMutableList().apply {
+                    val line = this[index]
+                    this[index] = line.copy(quantity = (line.quantity + 1).coerceAtMost(99))
+                }
+            } else {
+                current + BasketLine(
+                    id = UUID.randomUUID().toString(),
+                    name = product.name,
+                    sectionId = product.sectionId,
+                    sectionName = sectionName,
+                    quantity = 1,
+                )
+            }
+        }
+    }
+
+    fun setChecked(id: String, checked: Boolean) {
+        updateLines { current -> current.map { if (it.id == id) it.copy(checked = checked) else it } }
+    }
+
+    fun setQuantity(id: String, quantity: Int) {
+        updateLines { current ->
+            current.mapNotNull { line ->
+                if (line.id != id) line
+                else if (quantity < 1) null
+                else line.copy(quantity = quantity.coerceAtMost(99))
+            }
+        }
+    }
+
+    fun setUnit(id: String, unit: String) {
+        val clean = unit.trim().take(12).ifBlank { "шт" }
+        updateLines { current -> current.map { if (it.id == id) it.copy(unit = clean) else it } }
+    }
+
+    fun remove(id: String) {
+        updateLines { current -> current.filterNot { it.id == id } }
+    }
+
+    fun addSection(name: String): String? {
+        val clean = name.trim().take(40)
+        if (clean.isBlank()) return "Введите название раздела"
+        val current = extras.value
+        if (sectionNames(current).any { it.equals(clean, ignoreCase = true) }) {
+            return "Такой раздел уже есть"
+        }
+        val next = current.copy(sections = current.sections + clean)
+        extras.value = next
+        persistExtras(next)
+        return null
+    }
+
+    fun addProduct(name: String, sectionName: String): String? {
+        val clean = name.trim().take(40)
+        if (clean.isBlank()) return "Введите название товара"
+        val section = sectionName.trim()
+        if (section.isBlank()) return "Выберите раздел"
+        val current = extras.value
+        val known = mergeCatalog(current).firstOrNull { it.name.equals(section, ignoreCase = true) }
+            ?: return "Выберите раздел"
+        val exists = known.products.any { it.name.equals(clean, ignoreCase = true) }
+        if (exists) return "Такой товар уже есть в разделе"
+        val next = current.copy(products = current.products + ExtraProduct(clean, known.name))
+        extras.value = next
+        persistExtras(next)
+        return null
+    }
+
+    fun shareText(): String {
+        val current = lines.value
+        val body = current.joinToString("\n") { line ->
+            val mark = if (line.checked) "✓ " else ""
+            "$mark${line.name} — ${line.quantity} ${line.unit}"
+        }
+        val link = BasketLink.encode(
+            current.map {
+                SharedLine(it.name, it.sectionName, it.quantity, it.unit, it.checked)
+            },
+        )
+        return "Корзина «Корзинка»\n\n$body\n\nОткрыть в приложении:\n$link"
+    }
+
+    private fun updateLines(transform: (List<BasketLine>) -> List<BasketLine>) {
+        val next = transform(lines.value)
+        lines.value = next
+        viewModelScope.launch(Dispatchers.IO) { store.saveBasket(next) }
+    }
+
+    private fun persistExtras(value: CatalogExtras) {
+        viewModelScope.launch(Dispatchers.IO) { store.saveExtras(value) }
+    }
+
+    private fun sectionNames(extras: CatalogExtras): List<String> =
+        CatalogDefaults.sections.map { it.first } + extras.sections
+}
+
+private fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
+    val order = CatalogDefaults.sections.map { it.first }.toMutableList()
+    extras.sections.forEach { name ->
+        if (order.none { it.equals(name, ignoreCase = true) }) order += name
+    }
+    val products = CatalogDefaults.sections.associate { (section, items) ->
+        section.lowercase() to items.toMutableList()
+    }.toMutableMap()
+    extras.sections.forEach { name -> products.putIfAbsent(name.lowercase(), mutableListOf()) }
+    extras.products.forEach { extra ->
+        val key = extra.section.lowercase()
+        val list = products.getOrPut(key) { mutableListOf() }
+        if (order.none { it.equals(extra.section, ignoreCase = true) }) order += extra.section
+        if (list.none { it.equals(extra.name, ignoreCase = true) }) list += extra.name
+    }
+    return order.map { name ->
+        val id = slug(name)
+        val items = products[name.lowercase()].orEmpty()
+        CatalogSection(
+            id = id,
+            name = name,
+            products = items.map { item ->
+                CatalogProduct(id = "$id:${slug(item)}", name = item, sectionId = id)
+            },
+        )
+    }
+}
+
+private fun SharedLine.toLine(): BasketLine = BasketLine(
+    id = UUID.randomUUID().toString(),
+    name = name,
+    sectionId = slug(category),
+    sectionName = category,
+    quantity = quantity,
+    unit = unit,
+    checked = checked,
+)
