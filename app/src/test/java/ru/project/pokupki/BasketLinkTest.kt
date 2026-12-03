@@ -17,7 +17,9 @@ class BasketLinkTest {
         val text = "Список продуктов\n$link"
         val decoded = BasketLink.decode(text)
         assertEquals(lines, decoded)
-        assertTrue(link.startsWith("pokupki://basket?d="))
+        assertTrue(link.startsWith("https://xdenix.github.io/korzinka/b/"))
         assertTrue(!link.contains("Молоко"))
+        val old = "pokupki://basket?d=" + link.substringAfterLast("/")
+        assertEquals(lines, BasketLink.decode(old))
     }
 }

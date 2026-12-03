@@ -9,9 +9,9 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 object BasketLink {
-    const val PREFIX = "pokupki://basket?d="
+    const val PREFIX = "https://xdenix.github.io/korzinka/b/"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val token = Regex("""pokupki://basket\?d=([A-Za-z0-9_-]+)""")
+    private val token = Regex("""(?:pokupki://basket\?d=|https://xdenix\.github\.io/korzinka/b/)([A-Za-z0-9_-]+)""")
     private const val RS = '\u001e'
     private const val US = '\u001f'
 
@@ -47,6 +47,8 @@ object BasketLink {
         val packed = gzip(plain).let { zipped -> if (zipped.size < plain.size) zipped else plain }
         return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(packed)
     }
+
+    fun contains(text: String?): Boolean = !text.isNullOrBlank() && token.containsMatchIn(text)
 
     fun decode(text: String): List<SharedLine> {
         val body = token.find(text)?.groupValues?.get(1)

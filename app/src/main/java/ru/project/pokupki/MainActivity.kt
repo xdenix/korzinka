@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.project.pokupki.ui.BasketScreen
 import ru.project.pokupki.ui.CatalogScreen
 import ru.project.pokupki.ui.GroceryWatermark
+import ru.project.pokupki.data.BasketLink
 import ru.project.pokupki.ui.AboutScreen
 import ru.project.pokupki.ui.MenuScreen
 import ru.project.pokupki.ui.PokupkiTheme
@@ -101,7 +102,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
     }
     LaunchedEffect(link) {
         viewModel.openLink(link)
-        if (!link.isNullOrBlank() && link.contains("pokupki://basket")) screen = "list"
+        if (BasketLink.contains(link)) screen = "list"
     }
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect

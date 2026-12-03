@@ -166,12 +166,13 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openLink(text: String?) {
-        if (text.isNullOrBlank() || !text.contains("pokupki://basket")) return
-        if (text == openedLink) return
-        openedLink = text
+        val link = text ?: return
+        if (!BasketLink.contains(link)) return
+        if (link == openedLink) return
+        openedLink = link
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val imported = BasketLink.decode(text).map { it.toLine() }
+                val imported = BasketLink.decode(link).map { it.toLine() }
                 withContext(Dispatchers.Main) {
                     activeListId = ""
                     storeCurrent(imported)

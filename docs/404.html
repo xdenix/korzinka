@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Список продуктов</title>
+</head>
+<body>
+  <p id="msg">Открываем список в Корзинке…</p>
+  <p><a id="open" href="#">Открыть в Корзинке</a></p>
+  <p><a id="get" href="https://github.com/xdenix/korzinka/releases/latest">Скачать приложение</a></p>
+  <script>
+    (function () {
+      var mark = "/b/";
+      var path = location.pathname;
+      var at = path.lastIndexOf(mark);
+      var payload = at < 0 ? "" : decodeURIComponent(path.slice(at + mark.length).replace(/\/$/, ""));
+      var msg = document.getElementById("msg");
+      var open = document.getElementById("open");
+      if (!payload || !/^[A-Za-z0-9_-]+$/.test(payload)) {
+        msg.textContent = "В ссылке нет списка.";
+        open.hidden = true;
+        return;
+      }
+      var app = "pokupki://basket?d=" + payload;
+      var intent = "intent://basket?d=" + payload
+        + "#Intent;scheme=pokupki;package=ru.project.pokupki;end";
+      var target = /Android/i.test(navigator.userAgent) ? intent : app;
+      open.href = target;
+      open.addEventListener("click", function (event) {
+        event.preventDefault();
+        location.href = target;
+      });
+      location.href = target;
+    })();
+  </script>
+</body>
+</html>
