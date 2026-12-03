@@ -31,6 +31,7 @@ fun SavedListsScreen(
 ) {
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             androidx.compose.material3.TopAppBar(
                 colors = pokupkiBarColors(),
@@ -64,6 +65,7 @@ fun SavedListsScreen(
                     androidx.compose.material3.TextButton(
                         onClick = { onOpen(list.id) },
                         modifier = Modifier.padding(start = 8.dp),
+                        colors = winterLinkColors(),
                     ) { Text("Открыть") }
                 }
             }

@@ -55,6 +55,7 @@ fun CatalogScreen(
     val visible = remember(sections, query) { filterCatalog(sections, query) }
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             TopAppBar(
                 colors = pokupkiBarColors(),
@@ -75,11 +76,20 @@ fun CatalogScreen(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     singleLine = true,
                     label = { Text("Найти товар") },
+                    colors = winterFieldColors(),
                 )
-                TextButton(onClick = { sectionDialog = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                TextButton(
+                    onClick = { sectionDialog = true },
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    colors = winterLinkColors(),
+                ) {
                     Text("Добавить раздел")
                 }
-                TextButton(onClick = { productDialog = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                TextButton(
+                    onClick = { productDialog = true },
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    colors = winterLinkColors(),
+                ) {
                     Text("Добавить товар")
                 }
             }
@@ -87,6 +97,7 @@ fun CatalogScreen(
                 val open = !folded.split('\u0001').contains(section.id)
                 item(key = "h-${section.id}") {
                     TextButton(
+                        colors = winterLinkColors(),
                         onClick = {
                             val ids = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
                             if (!ids.add(section.id)) ids.remove(section.id)
@@ -109,6 +120,7 @@ fun CatalogScreen(
                     TextButton(
                         onClick = { onAdd(product, section.name) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        colors = winterLinkColors(),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text(product.name, modifier = Modifier.weight(1f).padding(start = 8.dp))

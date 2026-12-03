@@ -1,5 +1,6 @@
 package ru.project.pokupki.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ fun MenuScreen(
 ) {
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             TopAppBar(colors = pokupkiBarColors(), title = { Text("Корзинка") })
         },
@@ -69,12 +71,17 @@ fun MenuScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
             ) { Text("Создать список покупок") }
             if (hasDraft) {
-                OutlinedButton(onClick = onOpenDraft, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onOpenDraft,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, Color.White),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                ) {
                     Text("Текущий список")
                 }
             }
-            TextButton(onClick = onOpenSaved) { Text("Сохранённые списки") }
-            TextButton(onClick = onOpenSettings) { Text("Настройки") }
+            TextButton(onClick = onOpenSaved, colors = winterLinkColors()) { Text("Сохранённые списки") }
+            TextButton(onClick = onOpenSettings, colors = winterLinkColors()) { Text("Настройки") }
         }
     }
 }
@@ -86,6 +93,7 @@ fun SaveListScreen(onBack: () -> Unit, onSave: (String) -> String?) {
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             TopAppBar(
                 colors = pokupkiBarColors(),
@@ -112,6 +120,7 @@ fun SaveListScreen(onBack: () -> Unit, onSave: (String) -> String?) {
                 label = { Text("Наименование списка") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+                colors = winterFieldColors(),
             )
             if (error != null) {
                 Text(error!!, color = MaterialTheme.colorScheme.error)

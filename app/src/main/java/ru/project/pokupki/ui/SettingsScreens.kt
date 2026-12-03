@@ -30,6 +30,7 @@ import ru.project.pokupki.BuildConfig
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit) {
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             TopAppBar(
                 colors = pokupkiBarColors(),
@@ -43,7 +44,7 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit) {
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(8.dp)) {
-            TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth(), colors = winterLinkColors()) {
                 Text("О программе", modifier = Modifier.fillMaxWidth())
             }
         }
@@ -62,6 +63,7 @@ fun AboutScreen(
 ) {
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             TopAppBar(
                 colors = pokupkiBarColors(),

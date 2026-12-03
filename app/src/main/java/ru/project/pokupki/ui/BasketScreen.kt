@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +69,7 @@ fun BasketScreen(
         .sortedBy { order[it.key.lowercase()] ?: Int.MAX_VALUE }
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = Color.White,
         topBar = {
             var menuOpen by remember { mutableStateOf(false) }
             TopAppBar(
@@ -133,20 +135,21 @@ fun BasketScreen(
                     onClick = onOpenCatalog,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
                 ) { Text("Добавить покупку") }
-                TextButton(onClick = onSaveList) { Text("Сохранить список") }
+                TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
                 item {
                     Row(modifier = Modifier.padding(horizontal = 8.dp)) {
-                        TextButton(onClick = onOpenCatalog) { Text("Добавить покупку") }
-                        TextButton(onClick = onSaveList) { Text("Сохранить список") }
+                        TextButton(onClick = onOpenCatalog, colors = winterLinkColors()) { Text("Добавить покупку") }
+                        TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
                     val open = !folded.split('\u0001').contains(section)
                     item(key = "h-$section") {
                         TextButton(
+                            colors = winterLinkColors(),
                             onClick = {
                                 val names = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
                                 if (!names.add(section)) names.remove(section)
@@ -183,16 +186,24 @@ private fun BasketRow(
     onUnit: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
-    val color = if (line.checked) Color(0xFF8A8F88) else Color(0xFF1C1C1C)
+    val color = if (line.checked) Color.White.copy(alpha = 0.65f) else Color.White
     val decoration = if (line.checked) TextDecoration.LineThrough else TextDecoration.None
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = line.checked, onCheckedChange = { onChecked(line.id, it) })
+        Checkbox(
+            checked = line.checked,
+            onCheckedChange = { onChecked(line.id, it) },
+            colors = CheckboxDefaults.colors(
+                checkedColor = Color.White,
+                uncheckedColor = Color.White,
+                checkmarkColor = NavyDeep,
+            ),
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(line.name, color = color, textDecoration = decoration)
-            TextButton(onClick = { onUnit(line.id) }) {
+            TextButton(onClick = { onUnit(line.id) }, colors = winterLinkColors()) {
                 Text("${line.quantity} ${line.unit}", color = color)
             }
         }

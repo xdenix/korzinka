@@ -46,10 +46,9 @@ fun SplashScreen() {
         ),
         label = "bob",
     )
+    WinterScene {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFFEFEFE)),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -71,7 +70,7 @@ fun SplashScreen() {
             )
             Text(
                 text = "Корзинка",
-                color = Navy,
+                color = Color.White,
                 fontSize = 40.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
@@ -82,8 +81,9 @@ fun SplashScreen() {
                 modifier = Modifier
                     .padding(top = 16.dp)
                     .size(width = (72 * appear.value).dp, height = 6.dp)
-                    .background(Gold, RoundedCornerShape(3.dp)),
+                    .background(Color.White, RoundedCornerShape(3.dp)),
             )
         }
+    }
     }
 }

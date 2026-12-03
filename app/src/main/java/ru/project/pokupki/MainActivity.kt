@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.project.pokupki.ui.BasketScreen
 import ru.project.pokupki.ui.CatalogScreen
-import ru.project.pokupki.ui.GroceryWatermark
+import ru.project.pokupki.ui.WinterScene
 import ru.project.pokupki.data.BasketLink
 import ru.project.pokupki.ui.AboutScreen
 import ru.project.pokupki.ui.MenuScreen
@@ -142,7 +142,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
         viewModel.consumeMessage()
     }
 
-    GroceryWatermark {
+    WinterScene {
     Box(modifier = Modifier.fillMaxSize()) {
     when (screen) {
         "catalog" -> CatalogScreen(

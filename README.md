@@ -6,4 +6,4 @@
 - Пакет: `ru.project.pokupki`
 - Ссылка делится списком: `https://xdenix.github.io/korzinka/b/...`
 
-Сборка: [Корзинка 1.4](https://github.com/xdenix/korzinka/releases/tag/v1.4)
+Сборка: [Корзинка 1.5](https://github.com/xdenix/korzinka/releases/tag/v1.5)
