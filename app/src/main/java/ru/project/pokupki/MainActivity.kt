@@ -1,10 +1,15 @@
 package ru.project.pokupki
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import androidx.activity.ComponentActivity
@@ -47,15 +52,42 @@ import ru.project.pokupki.ui.SplashScreen
 class MainActivity : ComponentActivity() {
     private val viewModel: PokupkiViewModel by viewModels()
     private val incoming = mutableStateOf<String?>(null)
+    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        if (heard.isEmpty()) viewModel.report("Не расслышала") else viewModel.addSpoken(heard)
+    }
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoice() else viewModel.report("Нужен доступ к микрофону")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         incoming.value = intent?.dataString
         setContent {
             PokupkiTheme {
-                PokupkiRoot(viewModel, incoming.value)
+                PokupkiRoot(viewModel, incoming.value, onVoice = ::onMic)
             }
         }
+    }
+
+    private fun onMic() {
+        val allowed = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (allowed) startVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startVoice() {
+        val recognize = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Назовите продукты")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        }
+        if (recognize.resolveActivity(packageManager) == null) {
+            viewModel.report("Распознавание речи недоступно")
+            return
+        }
+        voiceLauncher.launch(recognize)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -66,7 +98,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
+private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () -> Unit) {
     val basket by viewModel.basket.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -161,6 +193,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?) {
                 settingsBack = "list"
                 screen = "settings"
             },
+            onVoice = onVoice,
         )
         "settings" -> SettingsScreen(
             onBack = { screen = settingsBack },

@@ -8,3 +8,6 @@ captures/
 *.apk
 hs_err_pid*.log
 replay_pid*.log
+*.jks
+keystore.properties
+secrets/

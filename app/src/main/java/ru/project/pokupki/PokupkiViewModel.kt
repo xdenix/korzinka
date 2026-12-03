@@ -24,6 +24,7 @@ import ru.project.pokupki.data.SavedList
 import ru.project.pokupki.data.SharedLine
 import ru.project.pokupki.data.UpdateChecker
 import ru.project.pokupki.data.UpdateResult
+import ru.project.pokupki.data.VoicePicker
 import ru.project.pokupki.data.slug
 import java.io.IOException
 import java.util.UUID
@@ -186,6 +187,29 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() {
         notice.value = null
+    }
+
+    fun report(text: String) {
+        notice.value = text
+    }
+
+    fun addSpoken(phrases: List<String>) {
+        val heard = phrases.map { it.trim() }.filter { it.isNotEmpty() }
+        if (heard.isEmpty()) {
+            notice.value = "Не расслышала"
+            return
+        }
+        val sections = catalog.value
+        var pick = VoicePicker.pick(heard.first(), sections)
+        heard.drop(1).forEach { alternative ->
+            if (pick.added.isNotEmpty()) return@forEach
+            pick = VoicePicker.pick(alternative, sections)
+        }
+        pick.added.forEach { product ->
+            val section = sections.firstOrNull { it.id == product.sectionId }?.name ?: return@forEach
+            addToBasket(product, section)
+        }
+        notice.value = pick.text()
     }
 
     fun addToBasket(product: CatalogProduct, sectionName: String) {

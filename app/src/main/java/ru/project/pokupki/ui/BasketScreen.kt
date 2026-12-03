@@ -36,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import ru.project.pokupki.R
 import ru.project.pokupki.data.BasketLine
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +58,7 @@ fun BasketScreen(
     onSaveList: () -> Unit,
     onOpenSaved: () -> Unit,
     onOpenSettings: () -> Unit,
+    onVoice: () -> Unit,
 ) {
     var folded by rememberSaveable { mutableStateOf("") }
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
@@ -102,6 +105,9 @@ fun BasketScreen(
                             },
                         )
                     }
+                    IconButton(onClick = onVoice) {
+                        Icon(painterResource(R.drawable.ic_mic), contentDescription = "Назвать продукты")
+                    }
                     IconButton(onClick = onShare, enabled = lines.isNotEmpty()) {
                         Icon(Icons.Filled.Share, contentDescription = "Поделиться")
                     }
@@ -119,6 +125,10 @@ fun BasketScreen(
             ) {
                 Text("Список пуст.")
                 Text("Добавьте покупки из каталога. Лишние убирайте крестиком у строки.")
+                Button(
+                    onClick = onVoice,
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
+                ) { Text("Назвать продукты") }
                 Button(
                     onClick = onOpenCatalog,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
