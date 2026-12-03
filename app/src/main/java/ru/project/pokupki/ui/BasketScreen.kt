@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ fun BasketScreen(
     onOpenSaved: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    var folded by rememberSaveable { mutableStateOf("") }
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
     val grouped = lines
         .groupBy { it.sectionName }
@@ -132,17 +134,30 @@ fun BasketScreen(
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
+                    val open = !folded.split('\u0001').contains(section)
                     item(key = "h-$section") {
-                        Text(
-                            text = section,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
+                        TextButton(
+                            onClick = {
+                                val names = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
+                                if (!names.add(section)) names.remove(section)
+                                folded = names.joinToString("\u0001")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (open) "▾" else "▸")
+                            Text(
+                                text = section,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                            Text(sectionLines.size.toString())
+                        }
                     }
-                    val sorted = sectionLines.sortedWith(compareBy({ it.checked }, { it.name }))
-                    items(sorted, key = { it.id }) { line ->
-                        BasketRow(line, onChecked, onQuantity, onUnit, onRemove)
+                    if (open) {
+                        val sorted = sectionLines.sortedWith(compareBy({ it.checked }, { it.name }))
+                        items(sorted, key = { it.id }) { line ->
+                            BasketRow(line, onChecked, onQuantity, onUnit, onRemove)
+                        }
                     }
                 }
             }

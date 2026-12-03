@@ -105,7 +105,7 @@ fun SaveListScreen(onBack: () -> Unit, onSave: (String) -> String?) {
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Введите наименование списка")
+            Text("Список сохраняется сам. Здесь можно задать название.")
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },

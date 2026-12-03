@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +49,7 @@ fun CatalogScreen(
     onAddProduct: (String, String) -> String?,
 ) {
     var query by remember { mutableStateOf("") }
+    var folded by rememberSaveable { mutableStateOf("") }
     var sectionDialog by remember { mutableStateOf(false) }
     var productDialog by remember { mutableStateOf(false) }
     val visible = remember(sections, query) { filterCatalog(sections, query) }
@@ -82,14 +84,26 @@ fun CatalogScreen(
                 }
             }
             visible.forEach { section ->
+                val open = !folded.split('\u0001').contains(section.id)
                 item(key = "h-${section.id}") {
-                    Text(
-                        text = section.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                    TextButton(
+                        onClick = {
+                            val ids = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
+                            if (!ids.add(section.id)) ids.remove(section.id)
+                            folded = ids.joinToString("\u0001")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (open) "▾" else "▸")
+                        Text(
+                            text = section.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        )
+                        Text(section.products.size.toString())
+                    }
                 }
+                if (!open) return@forEach
                 items(section.products, key = { it.id }) { product ->
                     val added = product.addedKey() in addedKeys
                     TextButton(

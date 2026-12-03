@@ -14,9 +14,10 @@ class BasketLinkTest {
             SharedLine("Хлеб", "Хлеб и выпечка", 1, "шт", true),
         )
         val link = BasketLink.encode(lines)
-        val text = "Корзина\nОткрыть в приложении:\n$link"
+        val text = "Список продуктов\n$link"
         val decoded = BasketLink.decode(text)
         assertEquals(lines, decoded)
         assertTrue(link.startsWith("pokupki://basket?d="))
+        assertTrue(!link.contains("Молоко"))
     }
 }

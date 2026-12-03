@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.project.pokupki.data.BasketLine
 import ru.project.pokupki.data.BasketLink
 import ru.project.pokupki.data.CatalogDefaults
@@ -42,6 +43,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     private val installPath = MutableStateFlow<String?>(null)
     private var openedLink: String? = null
     private var autoChecked = false
+    private var activeListId = store.loadActiveListId()
 
     val catalog = extras
         .map { mergeCatalog(it) }
@@ -57,6 +59,10 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     val updateStatus = updateNote.asStateFlow()
     val updateChecking = updateBusy.asStateFlow()
     val installRequest = installPath.asStateFlow()
+
+    init {
+        if (lines.value.isNotEmpty()) storeCurrent(lines.value)
+    }
 
     fun setName(raw: String): String? {
         val clean = raw.trim().take(24)
@@ -128,35 +134,35 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startNewList() {
-        updateLines { emptyList() }
+        activeListId = ""
+        storeCurrent(emptyList())
     }
 
     fun saveCurrentList(title: String): String? {
         val clean = title.trim().take(40)
         if (clean.isBlank()) return "Введите название списка"
-        val current = lines.value
-        if (current.isEmpty()) return "Список пуст"
-        val next = listOf(
-            SavedList(id = UUID.randomUUID().toString(), title = clean, lines = current),
-        ) + saved.value
-        saved.value = next
-        viewModelScope.launch(Dispatchers.IO) { store.saveLists(next) }
+        if (lines.value.isEmpty()) return "Список пуст"
+        storeCurrent(lines.value, clean)
         notice.value = "Список «$clean» сохранён"
         return null
     }
 
     fun openSaved(id: String) {
         val list = saved.value.firstOrNull { it.id == id } ?: return
-        val copy = list.lines.map { it.copy(id = UUID.randomUUID().toString(), checked = false) }
-        lines.value = copy
-        viewModelScope.launch(Dispatchers.IO) { store.saveBasket(copy) }
+        activeListId = id
+        storeCurrent(list.lines)
         notice.value = "Открыт список «${list.title}»"
     }
 
     fun deleteSaved(id: String) {
+        if (id == activeListId) activeListId = ""
         val next = saved.value.filterNot { it.id == id }
         saved.value = next
-        viewModelScope.launch(Dispatchers.IO) { store.saveLists(next) }
+        val active = activeListId
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveLists(next)
+            store.saveActiveListId(active)
+        }
     }
 
     fun openLink(text: String?) {
@@ -166,9 +172,11 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val imported = BasketLink.decode(text).map { it.toLine() }
-                lines.value = imported
-                store.saveBasket(imported)
-                notice.value = "Открыта корзина из ссылки"
+                withContext(Dispatchers.Main) {
+                    activeListId = ""
+                    storeCurrent(imported)
+                    notice.value = "Открыта корзина из ссылки"
+                }
             } catch (error: IllegalArgumentException) {
                 notice.value = error.message ?: "Ссылка повреждена"
             }
@@ -254,23 +262,48 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun shareText(): String {
-        val current = lines.value
-        val body = current.joinToString("\n") { line ->
-            val mark = if (line.checked) "✓ " else ""
-            "$mark${line.name} — ${line.quantity} ${line.unit}"
-        }
         val link = BasketLink.encode(
-            current.map {
+            lines.value.map {
                 SharedLine(it.name, it.sectionName, it.quantity, it.unit, it.checked)
             },
         )
-        return "Корзина «Корзинка»\n\n$body\n\nОткрыть в приложении:\n$link"
+        return "Список продуктов\n$link"
     }
 
     private fun updateLines(transform: (List<BasketLine>) -> List<BasketLine>) {
-        val next = transform(lines.value)
-        lines.value = next
-        viewModelScope.launch(Dispatchers.IO) { store.saveBasket(next) }
+        storeCurrent(transform(lines.value))
+    }
+
+    private fun storeCurrent(current: List<BasketLine>, rename: String? = null) {
+        lines.value = current
+        if (current.isNotEmpty()) {
+            val id = activeListId.ifBlank { UUID.randomUUID().toString().also { activeListId = it } }
+            val existing = saved.value.firstOrNull { it.id == id }
+            val title = rename?.trim()?.take(40)?.ifBlank { null } ?: existing?.title ?: nextListTitle()
+            saved.value = listOf(SavedList(id, title, current)) + saved.value.filterNot { it.id == id }
+        } else if (activeListId.isNotBlank()) {
+            val id = activeListId
+            val existing = saved.value.firstOrNull { it.id == id }
+            if (existing != null) {
+                val title = rename?.trim()?.take(40)?.ifBlank { null } ?: existing.title
+                saved.value = listOf(existing.copy(title = title, lines = current)) + saved.value.filterNot { it.id == id }
+            }
+        }
+        val lists = saved.value
+        val active = activeListId
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveBasket(current)
+            store.saveLists(lists)
+            store.saveActiveListId(active)
+        }
+    }
+
+    private fun nextListTitle(): String {
+        val used = saved.value.map { it.title }.toSet()
+        if ("Список продуктов" !in used) return "Список продуктов"
+        var number = 2
+        while ("Список продуктов $number" in used) number += 1
+        return "Список продуктов $number"
     }
 
     private fun persistExtras(value: CatalogExtras) {
