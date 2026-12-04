@@ -73,3 +73,41 @@ fun pokupkiBarColors() = TopAppBarDefaults.topAppBarColors(
     navigationIconContentColor = Color.White,
     actionIconContentColor = Color.White,
 )
+
+private val sectionSwatches = listOf(
+    Color(0xFF7DDE7A),
+    Color(0xFFE7B15A),
+    Color(0xFFF2E27A),
+    Color(0xFFF08A78),
+    Color(0xFFD7A35A),
+    Color(0xFF7EC8F0),
+    Color(0xFF5ED0C8),
+    Color(0xFFF2A3C7),
+    Color(0xFFB9A0F0),
+    Color(0xFF8ED9C4),
+    Color(0xFFF5B483),
+    Color(0xFF9BB6F0),
+    Color(0xFFD5DCE8),
+)
+
+private val sectionColors = mapOf(
+    "Овощи, фрукты, зелень" to sectionSwatches[0],
+    "Хлеб и выпечка" to sectionSwatches[1],
+    "Молочное и яйца" to sectionSwatches[2],
+    "Мясо, птица, рыба" to sectionSwatches[3],
+    "Бакалея и консервы" to sectionSwatches[4],
+    "Заморозка" to sectionSwatches[5],
+    "Напитки" to sectionSwatches[6],
+    "Чай, кофе, сладкое" to sectionSwatches[7],
+    "Бытовая химия" to sectionSwatches[8],
+    "Гигиена" to sectionSwatches[9],
+    "Детское" to sectionSwatches[10],
+    "Для дома" to sectionSwatches[11],
+    "Прочее" to sectionSwatches[12],
+)
+
+fun sectionColor(name: String): Color {
+    sectionColors[name]?.let { return it }
+    val index = (name.lowercase().hashCode() and Int.MAX_VALUE) % sectionSwatches.size
+    return sectionSwatches[index]
+}

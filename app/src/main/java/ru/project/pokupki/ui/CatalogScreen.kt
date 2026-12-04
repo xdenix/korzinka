@@ -11,7 +11,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -96,14 +98,19 @@ fun CatalogScreen(
             visible.forEach { section ->
                 val open = !folded.split('\u0001').contains(section.id)
                 item(key = "h-${section.id}") {
+                    val tint = sectionColor(section.name)
                     TextButton(
-                        colors = winterLinkColors(),
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = tint,
+                            contentColor = NavyDeep,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
                         onClick = {
                             val ids = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
                             if (!ids.add(section.id)) ids.remove(section.id)
                             folded = ids.joinToString("\u0001")
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     ) {
                         Text(if (open) "▾" else "▸")
                         Text(

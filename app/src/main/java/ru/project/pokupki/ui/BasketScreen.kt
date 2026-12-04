@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -151,14 +152,19 @@ fun BasketScreen(
                 grouped.forEach { (section, sectionLines) ->
                     val open = !folded.split('\u0001').contains(section)
                     item(key = "h-$section") {
+                        val tint = sectionColor(section)
                         TextButton(
-                            colors = winterLinkColors(),
+                            colors = ButtonDefaults.textButtonColors(
+                                containerColor = tint,
+                                contentColor = NavyDeep,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
                             onClick = {
                                 val names = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
                                 if (!names.add(section)) names.remove(section)
                                 folded = names.joinToString("\u0001")
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                         ) {
                             Text(if (open) "▾" else "▸")
                             Text(
