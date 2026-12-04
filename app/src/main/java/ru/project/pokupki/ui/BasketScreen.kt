@@ -2,7 +2,9 @@ package ru.project.pokupki.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.R
 import ru.project.pokupki.data.BasketLine
@@ -201,10 +204,25 @@ private fun BasketRow(
                 checkmarkColor = NavyDeep,
             ),
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(line.name, color = color, textDecoration = decoration)
-            TextButton(onClick = { onUnit(line.id) }, colors = winterLinkColors()) {
-                Text("${line.quantity} ${line.unit}", color = color)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = line.name,
+                color = color,
+                textDecoration = decoration,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            TextButton(
+                onClick = { onUnit(line.id) },
+                colors = winterLinkColors(),
+                contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 0.dp, bottom = 0.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp),
+            ) {
+                Text("— ${line.quantity} ${line.unit}", color = color, maxLines = 1)
             }
         }
         IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }, enabled = line.quantity > 1) {
