@@ -23,8 +23,8 @@ android {
         applicationId = "ru.project.pokupki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.9"
+        versionCode = 11
+        versionName = "1.10"
         buildConfigField("String", "RELEASE_DATE", "\"14.12.2026\"")
         buildConfigField("String", "UPDATE_URL", "\"https://api.github.com/repos/xdenix/korzinka/releases/latest\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

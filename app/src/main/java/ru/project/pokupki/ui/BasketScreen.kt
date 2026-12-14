@@ -135,20 +135,15 @@ fun BasketScreen(
                     onClick = onVoice,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
                 ) { Text("Назвать продукты") }
-                Button(
-                    onClick = onOpenCatalog,
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
-                ) { Text("Добавить покупку") }
                 TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
-                TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Загрузить шаблон") }
+                TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
                 item {
                     Row(modifier = Modifier.padding(horizontal = 8.dp)) {
-                        TextButton(onClick = onOpenCatalog, colors = winterLinkColors()) { Text("Добавить покупку") }
                         TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
-                        TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Загрузить шаблон") }
+                        TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
