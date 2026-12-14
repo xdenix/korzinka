@@ -1,6 +1,7 @@
 package ru.project.pokupki.ui
 
 import android.app.Activity
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -9,6 +10,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -48,6 +50,12 @@ fun PokupkiTheme(content: @Composable () -> Unit) {
     }
     MaterialTheme(colorScheme = colors, content = content)
 }
+
+fun Modifier.scrollingName(): Modifier = basicMarquee(
+    iterations = Int.MAX_VALUE,
+    initialDelayMillis = 3_000,
+    repeatDelayMillis = 3_000,
+)
 
 @Composable
 fun winterLinkColors() = ButtonDefaults.textButtonColors(contentColor = Color.White)

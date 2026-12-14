@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.R
 import ru.project.pokupki.data.BasketLine
@@ -64,6 +63,7 @@ fun BasketScreen(
     onOpenSaved: () -> Unit,
     onOpenSettings: () -> Unit,
     onVoice: () -> Unit,
+    onLoadTemplate: () -> Unit,
 ) {
     var folded by rememberSaveable { mutableStateOf("") }
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
@@ -140,6 +140,7 @@ fun BasketScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
                 ) { Text("Добавить покупку") }
                 TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
+                TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Загрузить шаблон") }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -147,6 +148,7 @@ fun BasketScreen(
                     Row(modifier = Modifier.padding(horizontal = 8.dp)) {
                         TextButton(onClick = onOpenCatalog, colors = winterLinkColors()) { Text("Добавить покупку") }
                         TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
+                        TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Загрузить шаблон") }
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
@@ -219,8 +221,8 @@ private fun BasketRow(
                 color = color,
                 textDecoration = decoration,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                softWrap = false,
+                modifier = Modifier.weight(1f, fill = false).scrollingName(),
             )
             TextButton(
                 onClick = { onUnit(line.id) },

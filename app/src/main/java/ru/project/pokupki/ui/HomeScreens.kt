@@ -42,6 +42,7 @@ fun MenuScreen(
     onCreate: () -> Unit,
     onOpenDraft: () -> Unit,
     onOpenSaved: () -> Unit,
+    onOpenTemplate: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Scaffold(
@@ -81,6 +82,7 @@ fun MenuScreen(
                 }
             }
             TextButton(onClick = onOpenSaved, colors = winterLinkColors()) { Text("Сохранённые списки") }
+            TextButton(onClick = onOpenTemplate, colors = winterLinkColors()) { Text("Шаблон списка") }
             TextButton(onClick = onOpenSettings, colors = winterLinkColors()) { Text("Настройки") }
         }
     }

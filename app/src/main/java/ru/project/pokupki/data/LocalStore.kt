@@ -13,6 +13,7 @@ class LocalStore(context: Context) {
     private val profileFile = File(context.filesDir, "profile.txt")
     private val autoUpdateFile = File(context.filesDir, "auto-update.txt")
     private val activeListFile = File(context.filesDir, "active-list.txt")
+    private val templateFile = File(context.filesDir, "template.json")
 
     fun loadBasket(): List<BasketLine> = read(basketFile, emptyList())
 
@@ -42,6 +43,12 @@ class LocalStore(context: Context) {
 
     fun saveActiveListId(id: String) {
         if (id.isBlank()) activeListFile.delete() else activeListFile.writeText(id)
+    }
+
+    fun loadTemplate(): List<BasketLine> = read(templateFile, emptyList())
+
+    fun saveTemplate(lines: List<BasketLine>) {
+        templateFile.writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(BasketLine.serializer()), lines))
     }
 
     fun loadLists(): List<SavedList> = read(listsFile, emptyList())

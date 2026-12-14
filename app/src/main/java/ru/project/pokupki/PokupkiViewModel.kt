@@ -34,6 +34,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     private val extras = MutableStateFlow(store.loadExtras())
     private val lines = MutableStateFlow(store.loadBasket())
     private val saved = MutableStateFlow(store.loadLists())
+    private val templateLines = MutableStateFlow(store.loadTemplate())
     private val name = MutableStateFlow(store.loadName())
     private val askGreeting = MutableStateFlow(name.value.isNotBlank())
     private val notice = MutableStateFlow<String?>(null)
@@ -52,6 +53,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     val basket = lines.asStateFlow()
     val savedLists = saved.asStateFlow()
+    val template = templateLines.asStateFlow()
     val userName = name.asStateFlow()
     val greetingPending = askGreeting.asStateFlow()
     val message = notice.asStateFlow()
@@ -257,6 +259,68 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         updateLines { current -> current.filterNot { it.id == id } }
     }
 
+    fun addToTemplate(product: CatalogProduct, sectionName: String) {
+        updateTemplate { current ->
+            val index = current.indexOfFirst {
+                it.name.equals(product.name, ignoreCase = true) && it.sectionId == product.sectionId
+            }
+            if (index >= 0) {
+                current.toMutableList().apply {
+                    val line = this[index]
+                    this[index] = line.copy(quantity = (line.quantity + 1).coerceAtMost(99))
+                }
+            } else {
+                current + BasketLine(
+                    id = UUID.randomUUID().toString(),
+                    name = product.name,
+                    sectionId = product.sectionId,
+                    sectionName = sectionName,
+                    quantity = 1,
+                )
+            }
+        }
+    }
+
+    fun setTemplateQuantity(id: String, quantity: Int) {
+        updateTemplate { current ->
+            current.mapNotNull { line ->
+                if (line.id != id) line
+                else if (quantity < 1) null
+                else line.copy(quantity = quantity.coerceAtMost(99))
+            }
+        }
+    }
+
+    fun setTemplateUnit(id: String, unit: String) {
+        val clean = unit.trim().take(12).ifBlank { "шт" }
+        updateTemplate { current -> current.map { if (it.id == id) it.copy(unit = clean) else it } }
+    }
+
+    fun removeTemplate(id: String) {
+        updateTemplate { current -> current.filterNot { it.id == id } }
+    }
+
+    fun loadTemplateIntoList() {
+        val source = templateLines.value
+        if (source.isEmpty()) {
+            notice.value = "Шаблон пуст"
+            return
+        }
+        updateLines { current ->
+            val next = current.toMutableList()
+            source.forEach { item ->
+                val exists = next.any {
+                    it.name.equals(item.name, ignoreCase = true) && it.sectionId == item.sectionId && !it.checked
+                }
+                if (!exists) {
+                    next += item.copy(id = UUID.randomUUID().toString(), checked = false)
+                }
+            }
+            next
+        }
+        notice.value = "Шаблон загружен в список"
+    }
+
     fun addSection(name: String): String? {
         val clean = name.trim().take(40)
         if (clean.isBlank()) return "Введите название раздела"
@@ -297,6 +361,12 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun updateLines(transform: (List<BasketLine>) -> List<BasketLine>) {
         storeCurrent(transform(lines.value))
+    }
+
+    private fun updateTemplate(transform: (List<BasketLine>) -> List<BasketLine>) {
+        val next = transform(templateLines.value)
+        templateLines.value = next
+        viewModelScope.launch(Dispatchers.IO) { store.saveTemplate(next) }
     }
 
     private fun storeCurrent(current: List<BasketLine>, rename: String? = null) {

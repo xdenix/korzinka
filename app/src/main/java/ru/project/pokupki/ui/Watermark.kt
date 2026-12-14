@@ -86,16 +86,21 @@ fun WinterScene(content: @Composable () -> Unit) {
 
 private fun fallingFlakes(): List<Flake> {
     val random = Random(12)
-    return List(36) {
+    return List(28) {
+        val roll = random.nextFloat()
         Flake(
             x = random.nextFloat(),
             y = 0f,
-            radius = if (random.nextFloat() < 0.55f) 2.5f + random.nextFloat() * 3f else 8f + random.nextFloat() * 10f,
-            speed = 0.65f + random.nextFloat() * 1.15f,
+            radius = when {
+                roll < 0.35f -> 2.4f + random.nextFloat() * 2f
+                roll < 0.7f -> 11f + random.nextFloat() * 6f
+                else -> 18f + random.nextFloat() * 8f
+            },
+            speed = 0.55f + random.nextFloat() * 0.9f,
             phase = random.nextFloat(),
             drift = 10f + random.nextFloat() * 26f,
-            spin = 0.35f + random.nextFloat() * 1.1f,
-            alpha = 0.45f + random.nextFloat() * 0.5f,
+            spin = 0.25f + random.nextFloat() * 0.7f,
+            alpha = 0.55f + random.nextFloat() * 0.4f,
         )
     }
 }
@@ -117,33 +122,44 @@ private fun ornamentFlakes(): List<Flake> {
 }
 
 private fun DrawScope.drawSnowflake(center: Offset, radius: Float, color: Color, degrees: Float) {
+    val glow = color.copy(alpha = color.alpha * 0.22f)
+    val shine = Color.White.copy(alpha = color.alpha * 0.75f)
     if (radius < 7f) {
+        drawCircle(glow, radius * 2.4f, center)
         drawCircle(color, radius, center)
+        drawCircle(shine, radius * 0.4f, center)
         return
     }
+    drawCircle(glow, radius * 1.45f, center)
     rotate(degrees, center) {
-        val stroke = Stroke(width = (radius * 0.08f).coerceAtLeast(1.4f), cap = StrokeCap.Round)
+        val thick = (radius * 0.11f).coerceAtLeast(2f)
+        val thin = thick * 0.45f
+        drawCircle(color.copy(alpha = color.alpha * 0.45f), radius * 0.2f, center)
         repeat(6) { arm ->
             rotate(arm * 60f, center) {
-                drawLine(color, center, Offset(center.x, center.y - radius), stroke.width, cap = StrokeCap.Round)
-                val branch = Offset(center.x, center.y - radius * 0.58f)
-                drawLine(
-                    color,
-                    branch,
-                    Offset(branch.x + radius * 0.26f, branch.y + radius * 0.16f),
-                    stroke.width * 0.7f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color,
-                    branch,
-                    Offset(branch.x - radius * 0.26f, branch.y + radius * 0.16f),
-                    stroke.width * 0.7f,
-                    cap = StrokeCap.Round,
-                )
+                val tip = Offset(center.x, center.y - radius)
+                drawLine(color.copy(alpha = color.alpha * 0.35f), Offset(center.x + thick * 0.35f, center.y), Offset(tip.x + thick * 0.35f, tip.y), thick, cap = StrokeCap.Round)
+                drawLine(color, center, tip, thick, cap = StrokeCap.Round)
+                drawBranch(center, radius * 0.38f, radius * 0.28f, thin, color)
+                drawBranch(center, radius * 0.62f, radius * 0.2f, thin * 0.8f, color)
+                drawCircle(color, radius * 0.07f, tip)
+                drawCircle(shine, radius * 0.035f, Offset(tip.x, tip.y + radius * 0.02f))
             }
         }
-        drawCircle(color, radius * 0.12f, center)
-        drawCircle(color = color, radius = radius, center = center, style = Stroke(width = stroke.width * 0.45f))
+        drawCircle(color = color.copy(alpha = color.alpha * 0.8f), radius = radius * 0.36f, center = center, style = Stroke(width = thin))
+        drawCircle(color, radius * 0.16f, center)
+        drawCircle(shine, radius * 0.07f, center)
     }
+}
+
+private fun DrawScope.drawBranch(center: Offset, along: Float, spread: Float, width: Float, color: Color) {
+    val origin = Offset(center.x, center.y - along)
+    val left = Offset(center.x - spread, origin.y + spread * 0.45f)
+    val right = Offset(center.x + spread, origin.y + spread * 0.45f)
+    drawLine(color, origin, left, width, cap = StrokeCap.Round)
+    drawLine(color, origin, right, width, cap = StrokeCap.Round)
+    drawLine(color, left, Offset(left.x - spread * 0.28f, left.y - spread * 0.18f), width * 0.7f, cap = StrokeCap.Round)
+    drawLine(color, right, Offset(right.x + spread * 0.28f, right.y - spread * 0.18f), width * 0.7f, cap = StrokeCap.Round)
+    drawCircle(color, width * 0.9f, left)
+    drawCircle(color, width * 0.9f, right)
 }

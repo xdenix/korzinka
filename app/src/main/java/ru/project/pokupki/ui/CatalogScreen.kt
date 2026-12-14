@@ -130,7 +130,12 @@ fun CatalogScreen(
                         colors = winterLinkColors(),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null)
-                        Text(product.name, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        Text(
+                            product.name,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp).scrollingName(),
+                        )
                         if (added) StrawberryMark()
                     }
                 }

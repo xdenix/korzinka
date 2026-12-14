@@ -48,6 +48,7 @@ import ru.project.pokupki.ui.SaveListScreen
 import ru.project.pokupki.ui.SavedListsScreen
 import ru.project.pokupki.ui.SettingsScreen
 import ru.project.pokupki.ui.SplashScreen
+import ru.project.pokupki.ui.TemplateScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: PokupkiViewModel by viewModels()
@@ -105,6 +106,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val greetingPending by viewModel.greetingPending.collectAsStateWithLifecycle()
     val savedLists by viewModel.savedLists.collectAsStateWithLifecycle()
+    val template by viewModel.template.collectAsStateWithLifecycle()
     val autoUpdate by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
     val updateOffer by viewModel.updateOffer.collectAsStateWithLifecycle()
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
@@ -114,6 +116,8 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     val context = LocalContext.current
     var screen by rememberSaveable { mutableStateOf("menu") }
     var settingsBack by rememberSaveable { mutableStateOf("menu") }
+    var catalogBack by rememberSaveable { mutableStateOf("list") }
+    var unitFromTemplate by rememberSaveable { mutableStateOf(false) }
     var unitLine by rememberSaveable { mutableStateOf<String?>(null) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
@@ -147,11 +151,36 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     when (screen) {
         "catalog" -> CatalogScreen(
             sections = catalog,
-            addedKeys = basket.map { "${it.sectionId}|${it.name.lowercase()}" }.toSet(),
-            onBack = { screen = "list" },
-            onAdd = { product, section -> viewModel.addToBasket(product, section) },
+            addedKeys = if (catalogBack == "template") {
+                template.map { "${it.sectionId}|${it.name.lowercase()}" }.toSet()
+            } else {
+                basket.map { "${it.sectionId}|${it.name.lowercase()}" }.toSet()
+            },
+            onBack = { screen = catalogBack },
+            onAdd = { product, section ->
+                if (catalogBack == "template") viewModel.addToTemplate(product, section)
+                else viewModel.addToBasket(product, section)
+            },
             onAddSection = viewModel::addSection,
             onAddProduct = viewModel::addProduct,
+        )
+        "template" -> TemplateScreen(
+            lines = template,
+            onBack = { screen = "menu" },
+            onAdd = {
+                catalogBack = "template"
+                screen = "catalog"
+            },
+            onLoad = {
+                viewModel.loadTemplateIntoList()
+                screen = "list"
+            },
+            onQuantity = viewModel::setTemplateQuantity,
+            onUnit = {
+                unitFromTemplate = true
+                unitLine = it
+            },
+            onRemove = viewModel::removeTemplate,
         )
         "saved" -> SavedListsScreen(
             lists = savedLists,
@@ -175,7 +204,10 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             sectionOrder = catalog.map { it.name },
             onBack = { screen = "menu" },
             onCreateList = { viewModel.startNewList() },
-            onOpenCatalog = { screen = "catalog" },
+            onOpenCatalog = {
+                catalogBack = "list"
+                screen = "catalog"
+            },
             onOpenSaved = { screen = "saved" },
             onSaveList = { screen = "save" },
             onShare = {
@@ -194,6 +226,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
                 screen = "settings"
             },
             onVoice = onVoice,
+            onLoadTemplate = viewModel::loadTemplateIntoList,
         )
         "settings" -> SettingsScreen(
             onBack = { screen = settingsBack },
@@ -215,6 +248,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             },
             onOpenDraft = { screen = "list" },
             onOpenSaved = { screen = "saved" },
+            onOpenTemplate = { screen = "template" },
             onOpenSettings = {
                 settingsBack = "menu"
                 screen = "settings"
@@ -239,8 +273,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             },
             dismissButton = {
                 TextButton(onClick = {
-                    viewModel.finishGreeting()
-                    screen = "saved"
+                    (context as? android.app.Activity)?.finishAndRemoveTask()
                 }) { Text("Нет") }
             },
         )
@@ -261,12 +294,20 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     }
     if (unitLine != null) {
         val id = unitLine!!
-        val current = basket.firstOrNull { it.id == id }?.unit.orEmpty()
+        val current = if (unitFromTemplate) {
+            template.firstOrNull { it.id == id }?.unit.orEmpty()
+        } else {
+            basket.firstOrNull { it.id == id }?.unit.orEmpty()
+        }
         UnitDialog(
             initial = current,
-            onDismiss = { unitLine = null },
+            onDismiss = {
+                unitFromTemplate = false
+                unitLine = null
+            },
             onSave = { unit ->
-                viewModel.setUnit(id, unit)
+                if (unitFromTemplate) viewModel.setTemplateUnit(id, unit) else viewModel.setUnit(id, unit)
+                unitFromTemplate = false
                 unitLine = null
             },
         )
