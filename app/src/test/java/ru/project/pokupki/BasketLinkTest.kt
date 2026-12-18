@@ -22,4 +22,35 @@ class BasketLinkTest {
         val old = "pokupki://basket?d=" + link.substringAfterLast("/")
         assertEquals(lines, BasketLink.decode(old))
     }
+
+    @Test
+    fun skipsBlankNames() {
+        val link = BasketLink.encode(
+            listOf(
+                SharedLine("  ", "Прочее"),
+                SharedLine("Хлеб", "Хлеб и выпечка"),
+            ),
+        )
+        assertEquals(listOf(SharedLine("Хлеб", "Хлеб и выпечка")), BasketLink.decode(link))
+    }
+
+    @Test
+    fun decodesLegacyJsonPayload() {
+        val payload = """{"v":1,"lines":[{"name":"Молоко","category":"Молочное и яйца","quantity":2,"unit":"л","checked":false}]}"""
+        val token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray())
+        assertEquals(
+            listOf(SharedLine("Молоко", "Молочное и яйца", 2, "л", false)),
+            BasketLink.decode(BasketLink.PREFIX + token),
+        )
+    }
+
+    @Test
+    fun rejectsBrokenToken() {
+        try {
+            BasketLink.decode("https://xdenix.github.io/korzinka/b/QQ")
+            throw AssertionError("expected IllegalArgumentException")
+        } catch (error: IllegalArgumentException) {
+            assertEquals("Ссылка повреждена", error.message)
+        }
+    }
 }

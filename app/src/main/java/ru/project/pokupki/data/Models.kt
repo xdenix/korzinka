@@ -7,6 +7,7 @@ data class CatalogSection(
     val id: String,
     val name: String,
     val products: List<CatalogProduct>,
+    val custom: Boolean = false,
 )
 
 @Serializable
@@ -14,6 +15,7 @@ data class CatalogProduct(
     val id: String,
     val name: String,
     val sectionId: String,
+    val custom: Boolean = false,
 )
 
 @Serializable
