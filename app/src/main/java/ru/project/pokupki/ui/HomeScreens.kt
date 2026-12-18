@@ -45,6 +45,7 @@ fun MenuScreen(
     onOpenTemplate: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    var confirmNew by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = Color.White,
@@ -67,7 +68,7 @@ fun MenuScreen(
                 modifier = Modifier.size(200.dp),
             )
             Button(
-                onClick = onCreate,
+                onClick = { if (hasDraft) confirmNew = true else onCreate() },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
             ) { Text("Создать список покупок") }
@@ -86,12 +87,24 @@ fun MenuScreen(
             TextButton(onClick = onOpenSettings, colors = winterLinkColors()) { Text("Настройки") }
         }
     }
+    if (confirmNew) {
+        ConfirmDialog(
+            title = "Новый список?",
+            text = "Текущий список останется в сохранённых. Открыть пустой?",
+            confirm = "Создать",
+            onDismiss = { confirmNew = false },
+            onConfirm = {
+                confirmNew = false
+                onCreate()
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SaveListScreen(onBack: () -> Unit, onSave: (String) -> String?) {
-    var title by rememberSaveable { mutableStateOf("") }
+fun SaveListScreen(initialTitle: String, onBack: () -> Unit, onSave: (String) -> String?) {
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         containerColor = Color.Transparent,

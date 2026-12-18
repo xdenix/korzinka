@@ -58,13 +58,43 @@ object CatalogDefaults {
         ),
     )
 
-    fun builtin(): List<CatalogSection> = sections.map { (name, products) ->
-        val sectionId = slug(name)
+    fun builtin(): List<CatalogSection> = mergeCatalog(CatalogExtras())
+}
+
+fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
+    val builtin = CatalogDefaults.sections.map { it.first }
+    val order = builtin.toMutableList()
+    extras.sections.forEach { name ->
+        if (order.none { it.equals(name, ignoreCase = true) }) order += name
+    }
+    val products = CatalogDefaults.sections.associate { (section, items) ->
+        section.lowercase() to items.toMutableList()
+    }.toMutableMap()
+    extras.sections.forEach { name -> products.putIfAbsent(name.lowercase(), mutableListOf()) }
+    extras.products.forEach { extra ->
+        val key = extra.section.lowercase()
+        val list = products.getOrPut(key) { mutableListOf() }
+        if (order.none { it.equals(extra.section, ignoreCase = true) }) order += extra.section
+        if (list.none { it.equals(extra.name, ignoreCase = true) }) list += extra.name
+    }
+    return order.map { name ->
+        val id = slug(name)
+        val items = products[name.lowercase()].orEmpty()
+        val customSection = builtin.none { it.equals(name, ignoreCase = true) }
         CatalogSection(
-            id = sectionId,
+            id = id,
             name = name,
-            products = products.map { product ->
-                CatalogProduct(id = "$sectionId:${slug(product)}", name = product, sectionId = sectionId)
+            custom = customSection,
+            products = items.map { item ->
+                val customProduct = extras.products.any {
+                    it.name.equals(item, ignoreCase = true) && it.section.equals(name, ignoreCase = true)
+                }
+                CatalogProduct(
+                    id = "$id:${slug(item)}",
+                    name = item,
+                    sectionId = id,
+                    custom = customProduct,
+                )
             },
         )
     }

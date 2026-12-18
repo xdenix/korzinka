@@ -13,9 +13,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -29,6 +34,7 @@ fun SavedListsScreen(
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit,
 ) {
+    var dropId by remember { mutableStateOf<String?>(null) }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = Color.White,
@@ -55,20 +61,35 @@ fun SavedListsScreen(
                     ListItem(
                         headlineContent = { Text(list.title) },
                         supportingContent = { Text("Товаров: ${list.lines.size}") },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = Color.White,
+                            supportingColor = Color.White.copy(alpha = 0.8f),
+                            trailingIconColor = Color.White,
+                        ),
                         modifier = Modifier.fillMaxWidth().clickable { onOpen(list.id) },
                         trailingContent = {
-                            IconButton(onClick = { onDelete(list.id) }) {
+                            IconButton(onClick = { dropId = list.id }) {
                                 Icon(Icons.Filled.Close, contentDescription = "Удалить")
                             }
                         },
                     )
-                    androidx.compose.material3.TextButton(
-                        onClick = { onOpen(list.id) },
-                        modifier = Modifier.padding(start = 8.dp),
-                        colors = winterLinkColors(),
-                    ) { Text("Открыть") }
                 }
             }
         }
+    }
+    val id = dropId
+    if (id != null) {
+        val title = lists.firstOrNull { it.id == id }?.title.orEmpty()
+        ConfirmDialog(
+            title = "Удалить список?",
+            text = if (title.isBlank()) "Список будет удалён." else "Список «$title» будет удалён.",
+            confirm = "Удалить",
+            onDismiss = { dropId = null },
+            onConfirm = {
+                onDelete(id)
+                dropId = null
+            },
+        )
     }
 }

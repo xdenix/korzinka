@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -16,8 +17,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.AlertDialog
@@ -50,9 +55,11 @@ import ru.project.pokupki.ui.SettingsScreen
 import ru.project.pokupki.ui.SplashScreen
 import ru.project.pokupki.ui.TemplateScreen
 
+private data class IncomingLink(val generation: Int, val text: String?)
+
 class MainActivity : ComponentActivity() {
     private val viewModel: PokupkiViewModel by viewModels()
-    private val incoming = mutableStateOf<String?>(null)
+    private val incoming = mutableStateOf(IncomingLink(0, null))
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
         if (heard.isEmpty()) viewModel.report("Не расслышала") else viewModel.addSpoken(heard)
@@ -63,12 +70,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incoming.value = intent?.dataString
+        takeIncoming(intent)
         setContent {
             PokupkiTheme {
                 PokupkiRoot(viewModel, incoming.value, onVoice = ::onMic)
             }
         }
+    }
+
+    private fun takeIncoming(intent: Intent?) {
+        val text = intent?.dataString ?: intent?.getStringExtra(Intent.EXTRA_TEXT)
+        incoming.value = IncomingLink(incoming.value.generation + 1, text)
     }
 
     private fun onMic() {
@@ -94,12 +106,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incoming.value = intent.dataString
+        takeIncoming(intent)
     }
 }
 
 @Composable
-private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () -> Unit) {
+private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onVoice: () -> Unit) {
     val basket by viewModel.basket.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -112,6 +124,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
     val updateChecking by viewModel.updateChecking.collectAsStateWithLifecycle()
     val installRequest by viewModel.installRequest.collectAsStateWithLifecycle()
+    val pendingVoice by viewModel.pendingVoice.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var screen by rememberSaveable { mutableStateOf("menu") }
@@ -131,14 +144,27 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     }
 
     LaunchedEffect(Unit) { viewModel.checkOnStart() }
-    LaunchedEffect(installRequest) {
-        val path = installRequest ?: return@LaunchedEffect
-        viewModel.consumeInstall()
-        installUpdate(context, File(path))
+    DisposableEffect(installRequest) {
+        val owner = context as ComponentActivity
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) tryInstallUpdate(context, viewModel)
+        }
+        owner.lifecycle.addObserver(observer)
+        tryInstallUpdate(context, viewModel)
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(link) {
-        viewModel.openLink(link)
-        if (BasketLink.contains(link)) screen = "list"
+    LaunchedEffect(incoming.generation, incoming.text) {
+        viewModel.openLink(incoming.text, incoming.generation)
+        if (BasketLink.contains(incoming.text)) screen = "list"
+    }
+    BackHandler(enabled = screen != "menu") {
+        screen = when (screen) {
+            "catalog" -> catalogBack
+            "save" -> "list"
+            "settings" -> settingsBack
+            "about" -> "settings"
+            else -> "menu"
+        }
     }
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
@@ -163,6 +189,8 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             },
             onAddSection = viewModel::addSection,
             onAddProduct = viewModel::addProduct,
+            onRemoveSection = viewModel::removeSection,
+            onRemoveProduct = viewModel::removeProduct,
         )
         "template" -> TemplateScreen(
             lines = template,
@@ -192,6 +220,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             onDelete = viewModel::deleteSaved,
         )
         "save" -> SaveListScreen(
+            initialTitle = viewModel.listTitle(),
             onBack = { screen = "list" },
             onSave = { title ->
                 val error = viewModel.saveCurrentList(title)
@@ -229,8 +258,10 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             onLoadTemplate = viewModel::loadTemplateIntoList,
         )
         "settings" -> SettingsScreen(
+            userName = userName,
             onBack = { screen = settingsBack },
             onAbout = { screen = "about" },
+            onRename = viewModel::setName,
         )
         "about" -> AboutScreen(
             autoUpdate = autoUpdate,
@@ -292,6 +323,26 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
             },
         )
     }
+    val voiceChoice = pendingVoice.firstOrNull()
+    if (userName.isNotBlank() && !greetingPending && voiceChoice != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissVoiceChoices,
+            title = { Text("Уточните «${voiceChoice.word}»") },
+            text = {
+                Column {
+                    voiceChoice.names.forEach { name ->
+                        TextButton(onClick = { viewModel.chooseVoiceProduct(name) }) { Text(name) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::skipVoiceChoice) { Text("Пропустить") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissVoiceChoices) { Text("Закрыть") }
+            },
+        )
+    }
     if (unitLine != null) {
         val id = unitLine!!
         val current = if (unitFromTemplate) {
@@ -314,13 +365,19 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, link: String?, onVoice: () 
     }
 }
 
-private fun installUpdate(context: android.content.Context, file: File) {
+private fun tryInstallUpdate(context: android.content.Context, viewModel: PokupkiViewModel) {
+    val file = viewModel.pendingInstallFile() ?: return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
         context.startActivity(
             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
         )
         return
     }
+    viewModel.consumeInstall()
+    installUpdate(context, file)
+}
+
+private fun installUpdate(context: android.content.Context, file: File) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, "application/vnd.android.package-archive")

@@ -66,6 +66,7 @@ fun BasketScreen(
     onLoadTemplate: () -> Unit,
 ) {
     var folded by rememberSaveable { mutableStateOf("") }
+    var confirmNew by remember { mutableStateOf(false) }
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
     val grouped = lines
         .groupBy { it.sectionName }
@@ -93,7 +94,7 @@ fun BasketScreen(
                             text = { Text("Создать список покупок") },
                             onClick = {
                                 menuOpen = false
-                                onCreateList()
+                                if (lines.isEmpty()) onCreateList() else confirmNew = true
                             },
                         )
                         DropdownMenuItem(
@@ -135,7 +136,6 @@ fun BasketScreen(
                     onClick = onVoice,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
                 ) { Text("Назвать продукты") }
-                TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                 TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
             }
         } else {
@@ -181,6 +181,18 @@ fun BasketScreen(
                 }
             }
         }
+    }
+    if (confirmNew) {
+        ConfirmDialog(
+            title = "Новый список?",
+            text = "Текущий список останется в сохранённых. Открыть пустой?",
+            confirm = "Создать",
+            onDismiss = { confirmNew = false },
+            onConfirm = {
+                confirmNew = false
+                onCreateList()
+            },
+        )
     }
 }
 
@@ -228,10 +240,10 @@ private fun BasketRow(
                 Text("— ${line.quantity} ${line.unit}", color = color, maxLines = 1)
             }
         }
-        IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }, enabled = line.quantity > 1) {
+        IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }) {
             Text("−")
         }
-        IconButton(onClick = { onQuantity(line.id, line.quantity + 1) }) {
+        IconButton(onClick = { onQuantity(line.id, line.quantity + 1) }, enabled = line.quantity < 99) {
             Text("+")
         }
         IconButton(onClick = { onRemove(line.id) }) {
