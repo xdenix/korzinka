@@ -61,8 +61,13 @@ object CatalogDefaults {
     fun builtin(): List<CatalogSection> = mergeCatalog(CatalogExtras())
 }
 
+fun catalogKey(section: String, name: String): String =
+    "${section.trim().lowercase()}|${name.trim().lowercase()}"
+
 fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
     val builtin = CatalogDefaults.sections.map { it.first }
+    val hiddenSections = extras.hiddenSections.map { it.lowercase() }.toSet()
+    val hiddenProducts = extras.hiddenProducts.map { it.lowercase() }.toSet()
     val order = builtin.toMutableList()
     extras.sections.forEach { name ->
         if (order.none { it.equals(name, ignoreCase = true) }) order += name
@@ -72,28 +77,41 @@ fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
     }.toMutableMap()
     extras.sections.forEach { name -> products.putIfAbsent(name.lowercase(), mutableListOf()) }
     extras.products.forEach { extra ->
-        val key = extra.section.lowercase()
+        val attached = extras.renamedSections.entries
+            .firstOrNull { it.value.equals(extra.section, ignoreCase = true) }?.key
+            ?: extra.section
+        val key = attached.lowercase()
         val list = products.getOrPut(key) { mutableListOf() }
-        if (order.none { it.equals(extra.section, ignoreCase = true) }) order += extra.section
+        if (order.none { it.equals(extra.section, ignoreCase = true) || it.lowercase() == key }) {
+            order += extra.section
+        }
         if (list.none { it.equals(extra.name, ignoreCase = true) }) list += extra.name
     }
-    return order.map { name ->
-        val id = slug(name)
-        val items = products[name.lowercase()].orEmpty()
-        val customSection = builtin.none { it.equals(name, ignoreCase = true) }
+    return order.mapNotNull { original ->
+        if (original.lowercase() in hiddenSections) return@mapNotNull null
+        val displaySection = extras.renamedSections[original.lowercase()] ?: original
+        val id = slug(original)
+        val items = products[original.lowercase()].orEmpty()
+        val customSection = builtin.none { it.equals(original, ignoreCase = true) }
         CatalogSection(
             id = id,
-            name = name,
+            name = displaySection,
             custom = customSection,
-            products = items.map { item ->
-                val customProduct = extras.products.any {
-                    it.name.equals(item, ignoreCase = true) && it.section.equals(name, ignoreCase = true)
+            products = items.mapNotNull { originalItem ->
+                val pkey = catalogKey(original, originalItem)
+                if (pkey in hiddenProducts) return@mapNotNull null
+                val displayItem = extras.renamedProducts[pkey] ?: originalItem
+                val extra = extras.products.firstOrNull {
+                    it.name.equals(originalItem, ignoreCase = true) &&
+                        (it.section.equals(original, ignoreCase = true) || it.section.equals(displaySection, ignoreCase = true))
                 }
+                val unit = extras.units[pkey] ?: extra?.unit?.ifBlank { null } ?: "шт"
                 CatalogProduct(
-                    id = "$id:${slug(item)}",
-                    name = item,
+                    id = "$id:${slug(originalItem)}",
+                    name = displayItem,
                     sectionId = id,
-                    custom = customProduct,
+                    custom = extra != null,
+                    unit = unit,
                 )
             },
         )

@@ -16,6 +16,7 @@ data class CatalogProduct(
     val name: String,
     val sectionId: String,
     val custom: Boolean = false,
+    val unit: String = "шт",
 )
 
 @Serializable
@@ -48,12 +49,18 @@ data class SharedPayload(
 data class CatalogExtras(
     val sections: List<String> = emptyList(),
     val products: List<ExtraProduct> = emptyList(),
+    val hiddenSections: List<String> = emptyList(),
+    val hiddenProducts: List<String> = emptyList(),
+    val renamedSections: Map<String, String> = emptyMap(),
+    val renamedProducts: Map<String, String> = emptyMap(),
+    val units: Map<String, String> = emptyMap(),
 )
 
 @Serializable
 data class ExtraProduct(
     val name: String,
     val section: String,
+    val unit: String = "шт",
 )
 
 @Serializable

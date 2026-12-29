@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.R
 import ru.project.pokupki.data.BasketLine
@@ -53,6 +54,7 @@ import ru.project.pokupki.data.BasketLine
 fun BasketScreen(
     lines: List<BasketLine>,
     sectionOrder: List<String>,
+    listTitle: String,
     onBack: () -> Unit,
     onCreateList: () -> Unit,
     onOpenCatalog: () -> Unit,
@@ -95,7 +97,17 @@ fun BasketScreen(
             var menuOpen by remember { mutableStateOf(false) }
             TopAppBar(
                 colors = pokupkiBarColors(),
-                title = { Text("Список покупок") },
+                title = {
+                    TextButton(onClick = onSaveList, colors = winterLinkColors()) {
+                        Text(
+                            text = listTitle.ifBlank { "Список покупок" },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -154,6 +166,7 @@ fun BasketScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
                 ) { Text("Назвать продукты") }
                 TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
+                TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Название списка") }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -168,11 +181,14 @@ fun BasketScreen(
                     Row(modifier = Modifier.padding(horizontal = 8.dp)) {
                         TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                         TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
-                        if (lines.any { it.checked }) {
-                            TextButton(onClick = { confirmClear = true }, colors = winterLinkColors()) {
-                                Text("Убрать купленное")
-                            }
-                        }
+                    }
+                    TextButton(
+                        onClick = { confirmClear = true },
+                        enabled = lines.any { it.checked },
+                        colors = winterLinkColors(),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text("Удалить купленное")
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
@@ -225,9 +241,9 @@ fun BasketScreen(
     }
     if (confirmClear) {
         ConfirmDialog(
-            title = "Убрать купленное?",
+            title = "Удалить купленное?",
             text = "Отмеченные товары исчезнут из списка.",
-            confirm = "Убрать",
+            confirm = "Удалить",
             onDismiss = { confirmClear = false },
             onConfirm = {
                 confirmClear = false

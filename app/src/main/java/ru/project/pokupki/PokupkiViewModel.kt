@@ -27,6 +27,7 @@ import ru.project.pokupki.data.UpdateChecker
 import ru.project.pokupki.data.UpdateResult
 import ru.project.pokupki.data.VoiceOption
 import ru.project.pokupki.data.VoicePicker
+import ru.project.pokupki.data.catalogKey
 import ru.project.pokupki.data.findProduct
 import ru.project.pokupki.data.mergeCatalog
 import ru.project.pokupki.data.slug
@@ -52,6 +53,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     private var openedGeneration = -1
     private var autoChecked = false
     private var activeListId = store.loadActiveListId()
+    private var draftTitle: String? = null
     private val disk = Mutex()
 
     val catalog = extras
@@ -151,16 +153,24 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startNewList() {
         activeListId = ""
+        draftTitle = null
         saved.value = saved.value.filter { it.lines.isNotEmpty() }
         storeCurrent(emptyList())
     }
 
-    fun listTitle(): String = saved.value.firstOrNull { it.id == activeListId }?.title.orEmpty()
+    fun listTitle(): String {
+        draftTitle?.takeIf { it.isNotBlank() }?.let { return it }
+        return saved.value.firstOrNull { it.id == activeListId }?.title.orEmpty()
+    }
 
     fun saveCurrentList(title: String): String? {
         val clean = title.trim().take(40)
         if (clean.isBlank()) return "Введите название списка"
-        if (lines.value.isEmpty()) return "Список пуст"
+        draftTitle = clean
+        if (lines.value.isEmpty()) {
+            notice.value = "Название «$clean» задано"
+            return null
+        }
         storeCurrent(lines.value, clean)
         notice.value = "Список «$clean» сохранён"
         return null
@@ -169,6 +179,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     fun openSaved(id: String) {
         val list = saved.value.firstOrNull { it.id == id } ?: return
         activeListId = id
+        draftTitle = list.title
         storeCurrent(list.lines)
         notice.value = "Открыт список «${list.title}»"
     }
@@ -194,6 +205,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
                 val imported = BasketLink.decode(link).map { it.toLine() }
                 withContext(Dispatchers.Main) {
                     activeListId = ""
+                    draftTitle = null
                     storeCurrent(imported)
                     notice.value = "Открыта корзина из ссылки"
                 }
@@ -278,7 +290,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         updateLines { current -> current.filterNot { it.checked } }
-        notice.value = "Убрано купленных: $removed"
+        notice.value = "Удалено купленных: $removed"
     }
 
     fun addToBasket(product: CatalogProduct, sectionName: String) {
@@ -298,6 +310,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
                     sectionId = product.sectionId,
                     sectionName = sectionName,
                     quantity = 1,
+                    unit = product.unit.ifBlank { "шт" },
                 )
             }
         }
@@ -343,6 +356,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
                     sectionId = product.sectionId,
                     sectionName = sectionName,
                     quantity = 1,
+                    unit = product.unit.ifBlank { "шт" },
                 )
             }
         }
@@ -401,7 +415,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
-    fun addProduct(name: String, sectionName: String): String? {
+    fun addProduct(name: String, sectionName: String, unit: String = "шт"): String? {
         val clean = name.trim().take(40)
         if (clean.isBlank()) return "Введите название товара"
         val section = sectionName.trim()
@@ -411,7 +425,66 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
             ?: return "Выберите раздел"
         val exists = known.products.any { it.name.equals(clean, ignoreCase = true) }
         if (exists) return "Такой товар уже есть в разделе"
-        val next = current.copy(products = current.products + ExtraProduct(clean, known.name))
+        val cleanUnit = unit.trim().take(12).ifBlank { "шт" }
+        val storedSection = originalSection(known.name, current)
+        val next = current.copy(products = current.products + ExtraProduct(clean, storedSection, cleanUnit))
+        extras.value = next
+        persistExtras(next)
+        return null
+    }
+
+    fun renameSection(old: String, new: String): String? {
+        val clean = new.trim().take(40)
+        if (clean.isBlank()) return "Введите название раздела"
+        val current = extras.value
+        if (mergeCatalog(current).any { !it.name.equals(old, ignoreCase = true) && it.name.equals(clean, ignoreCase = true) }) {
+            return "Такой раздел уже есть"
+        }
+        val next = if (current.sections.any { it.equals(old, ignoreCase = true) }) {
+            current.copy(
+                sections = current.sections.map { if (it.equals(old, ignoreCase = true)) clean else it },
+                products = current.products.map { if (it.section.equals(old, ignoreCase = true)) it.copy(section = clean) else it },
+            )
+        } else {
+            val original = originalSection(old, current)
+            current.copy(renamedSections = current.renamedSections + (original.lowercase() to clean))
+        }
+        extras.value = next
+        persistExtras(next)
+        return null
+    }
+
+    fun editProduct(section: String, oldName: String, newName: String, unit: String): String? {
+        val clean = newName.trim().take(40)
+        if (clean.isBlank()) return "Введите название товара"
+        val cleanUnit = unit.trim().take(12).ifBlank { "шт" }
+        val current = extras.value
+        val known = mergeCatalog(current).firstOrNull { it.name.equals(section, ignoreCase = true) }
+            ?: return "Выберите раздел"
+        if (known.products.any { !it.name.equals(oldName, ignoreCase = true) && it.name.equals(clean, ignoreCase = true) }) {
+            return "Такой товар уже есть в разделе"
+        }
+        val originalSec = originalSection(section, current)
+        val extraIndex = current.products.indexOfFirst { extra ->
+            extra.name.equals(oldName, ignoreCase = true) &&
+                (extra.section.equals(section, ignoreCase = true) || extra.section.equals(originalSec, ignoreCase = true))
+        }
+        val next = if (extraIndex >= 0) {
+            current.copy(
+                products = current.products.toMutableList().apply {
+                    this[extraIndex] = this[extraIndex].copy(name = clean, unit = cleanUnit)
+                },
+            )
+        } else {
+            val originalItem = originalProduct(originalSec, oldName, current)
+            val key = catalogKey(originalSec, originalItem)
+            val names = current.renamedProducts.toMutableMap()
+            if (clean.equals(originalItem, ignoreCase = true)) names.remove(key) else names[key] = clean
+            current.copy(
+                renamedProducts = names,
+                units = current.units + (key to cleanUnit),
+            )
+        }
         extras.value = next
         persistExtras(next)
         return null
@@ -420,13 +493,15 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     fun removeSection(name: String): String? {
         val clean = name.trim()
         val current = extras.value
-        if (current.sections.none { it.equals(clean, ignoreCase = true) }) {
-            return "Нельзя удалить встроенный раздел"
+        val next = if (current.sections.any { it.equals(clean, ignoreCase = true) }) {
+            current.copy(
+                sections = current.sections.filterNot { it.equals(clean, ignoreCase = true) },
+                products = current.products.filterNot { it.section.equals(clean, ignoreCase = true) },
+            )
+        } else {
+            val original = originalSection(clean, current)
+            current.copy(hiddenSections = (current.hiddenSections + original.lowercase()).distinct())
         }
-        val next = current.copy(
-            sections = current.sections.filterNot { it.equals(clean, ignoreCase = true) },
-            products = current.products.filterNot { it.section.equals(clean, ignoreCase = true) },
-        )
         extras.value = next
         persistExtras(next)
         return null
@@ -434,12 +509,19 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeProduct(name: String, sectionName: String): String? {
         val current = extras.value
-        val next = current.copy(
+        val originalSec = originalSection(sectionName, current)
+        val extraGone = current.copy(
             products = current.products.filterNot {
-                it.name.equals(name, ignoreCase = true) && it.section.equals(sectionName, ignoreCase = true)
+                it.name.equals(name, ignoreCase = true) &&
+                    (it.section.equals(sectionName, ignoreCase = true) || it.section.equals(originalSec, ignoreCase = true))
             },
         )
-        if (next.products.size == current.products.size) return "Нельзя удалить встроенный товар"
+        val next = if (extraGone.products.size != current.products.size) {
+            extraGone
+        } else {
+            val originalItem = originalProduct(originalSec, name, current)
+            current.copy(hiddenProducts = (current.hiddenProducts + catalogKey(originalSec, originalItem)).distinct())
+        }
         extras.value = next
         persistExtras(next)
         return null
@@ -469,13 +551,18 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         if (current.isNotEmpty()) {
             val id = activeListId.ifBlank { UUID.randomUUID().toString().also { activeListId = it } }
             val existing = saved.value.firstOrNull { it.id == id }
-            val title = rename?.trim()?.take(40)?.ifBlank { null } ?: existing?.title ?: nextListTitle()
+            val title = rename?.trim()?.take(40)?.ifBlank { null }
+                ?: existing?.title
+                ?: draftTitle?.takeIf { it.isNotBlank() }
+                ?: nextListTitle()
+            draftTitle = title
             saved.value = listOf(SavedList(id, title, current)) + saved.value.filterNot { it.id == id }
         } else if (activeListId.isNotBlank()) {
             val id = activeListId
             val existing = saved.value.firstOrNull { it.id == id }
             if (existing != null) {
                 val title = rename?.trim()?.take(40)?.ifBlank { null } ?: existing.title
+                draftTitle = title
                 saved.value = listOf(existing.copy(title = title, lines = current)) + saved.value.filterNot { it.id == id }
             }
         }
@@ -508,6 +595,21 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun sectionNames(extras: CatalogExtras): List<String> =
         CatalogDefaults.sections.map { it.first } + extras.sections
+
+    private fun originalSection(display: String, extras: CatalogExtras): String {
+        extras.renamedSections.entries.firstOrNull { it.value.equals(display, ignoreCase = true) }?.let { return it.key }
+        CatalogDefaults.sections.map { it.first }.firstOrNull { it.equals(display, ignoreCase = true) }?.let { return it }
+        extras.sections.firstOrNull { it.equals(display, ignoreCase = true) }?.let { return it }
+        return display
+    }
+
+    private fun originalProduct(originalSection: String, display: String, extras: CatalogExtras): String {
+        val prefix = "${originalSection.lowercase()}|"
+        extras.renamedProducts.entries.firstOrNull {
+            it.key.startsWith(prefix) && it.value.equals(display, ignoreCase = true)
+        }?.let { return it.key.substringAfter("|") }
+        return display
+    }
 }
 
 private fun SharedLine.toLine(): BasketLine = BasketLine(

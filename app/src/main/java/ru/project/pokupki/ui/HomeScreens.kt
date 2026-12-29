@@ -104,7 +104,7 @@ fun MenuScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SaveListScreen(initialTitle: String, onBack: () -> Unit, onSave: (String) -> String?) {
-    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var title by rememberSaveable(initialTitle) { mutableStateOf(initialTitle) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         containerColor = Color.Transparent,

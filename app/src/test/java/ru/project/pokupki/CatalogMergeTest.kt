@@ -5,8 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.Json
 import ru.project.pokupki.data.CatalogExtras
 import ru.project.pokupki.data.ExtraProduct
+import ru.project.pokupki.data.catalogKey
 import ru.project.pokupki.data.findProduct
 import ru.project.pokupki.data.mergeCatalog
 import ru.project.pokupki.data.slug
@@ -53,5 +55,56 @@ class CatalogMergeTest {
         assertEquals("молоко", slug("Молоко"))
         assertEquals("item", slug("   "))
         assertEquals("свекла", slug("Свёкла"))
+    }
+
+    @Test
+    fun hidesBuiltinSectionAndProduct() {
+        val extras = CatalogExtras(
+            hiddenSections = listOf("хлеб и выпечка"),
+            hiddenProducts = listOf(catalogKey("Овощи, фрукты, зелень", "Картофель")),
+        )
+        val catalog = mergeCatalog(extras)
+        assertTrue(catalog.none { it.name.equals("Хлеб и выпечка", ignoreCase = true) })
+        val veggies = catalog.first { it.name == "Овощи, фрукты, зелень" }
+        assertTrue(veggies.products.none { it.name.equals("Картофель", ignoreCase = true) })
+        assertTrue(veggies.products.any { it.name == "Яблоки" })
+    }
+
+    @Test
+    fun renamesAndSetsUnitWithoutChangingIds() {
+        val extras = CatalogExtras(
+            renamedSections = mapOf("молочное и яйца" to "Молочка"),
+            renamedProducts = mapOf(catalogKey("Овощи, фрукты, зелень", "Картофель") to "Картошка"),
+            units = mapOf(catalogKey("Овощи, фрукты, зелень", "Картофель") to "кг"),
+        )
+        val catalog = mergeCatalog(extras)
+        assertTrue(catalog.any { it.name == "Молочка" })
+        assertTrue(catalog.none { it.name == "Молочное и яйца" })
+        val veggies = catalog.first { it.name == "Овощи, фрукты, зелень" }
+        val potato = veggies.products.first { it.name == "Картошка" }
+        assertEquals("кг", potato.unit)
+        assertEquals(slug("Овощи, фрукты, зелень"), potato.sectionId)
+        assertEquals("шт", veggies.products.first { it.name == "Яблоки" }.unit)
+    }
+
+    @Test
+    fun extraProductKeepsCustomUnit() {
+        val extras = CatalogExtras(products = listOf(ExtraProduct("Йод", "Прочее", "фл")))
+        val product = mergeCatalog(extras).first { it.name == "Прочее" }.products.first { it.name == "Йод" }
+        assertTrue(product.custom)
+        assertEquals("фл", product.unit)
+    }
+
+    @Test
+    fun oldExtrasJsonStillMerges() {
+        val json = Json { ignoreUnknownKeys = true }
+        val extras = json.decodeFromString<CatalogExtras>(
+            """{"sections":["Аптека"],"products":[{"name":"Йод","section":"Аптека"}]}""",
+        )
+        val pharmacy = mergeCatalog(extras).first { it.name == "Аптека" }
+        assertEquals("шт", pharmacy.products.single().unit)
+        assertTrue(pharmacy.custom)
+        assertTrue(extras.hiddenSections.isEmpty())
+        assertTrue(extras.renamedProducts.isEmpty())
     }
 }

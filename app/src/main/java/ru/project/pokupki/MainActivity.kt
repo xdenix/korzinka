@@ -196,6 +196,8 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
             },
             onAddSection = viewModel::addSection,
             onAddProduct = viewModel::addProduct,
+            onRenameSection = viewModel::renameSection,
+            onEditProduct = viewModel::editProduct,
             onRemoveSection = viewModel::removeSection,
             onRemoveProduct = viewModel::removeProduct,
         )
@@ -238,6 +240,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
         "list" -> BasketScreen(
             lines = basket,
             sectionOrder = catalog.map { it.name },
+            listTitle = viewModel.listTitle(),
             onBack = { screen = "menu" },
             onCreateList = { viewModel.startNewList() },
             onOpenCatalog = {
