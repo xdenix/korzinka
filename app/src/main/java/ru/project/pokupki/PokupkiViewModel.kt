@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.project.pokupki.data.BasketLine
 import ru.project.pokupki.data.BasketLink
@@ -25,6 +27,7 @@ import ru.project.pokupki.data.UpdateChecker
 import ru.project.pokupki.data.UpdateResult
 import ru.project.pokupki.data.VoiceOption
 import ru.project.pokupki.data.VoicePicker
+import ru.project.pokupki.data.findProduct
 import ru.project.pokupki.data.mergeCatalog
 import ru.project.pokupki.data.slug
 import java.io.File
@@ -49,6 +52,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     private var openedGeneration = -1
     private var autoChecked = false
     private var activeListId = store.loadActiveListId()
+    private val disk = Mutex()
 
     val catalog = extras
         .map { mergeCatalog(it) }
@@ -76,7 +80,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         if (clean.isBlank()) return "Введите имя"
         name.value = clean
         askGreeting.value = false
-        viewModelScope.launch(Dispatchers.IO) { store.saveName(clean) }
+        onDisk { store.saveName(clean) }
         return null
     }
 
@@ -86,7 +90,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAutoUpdate(enabled: Boolean) {
         autoUpdate.value = enabled
-        viewModelScope.launch(Dispatchers.IO) { store.saveAutoUpdate(enabled) }
+        onDisk { store.saveAutoUpdate(enabled) }
         if (enabled) checkForUpdate(manual = false)
     }
 
@@ -147,6 +151,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startNewList() {
         activeListId = ""
+        saved.value = saved.value.filter { it.lines.isNotEmpty() }
         storeCurrent(emptyList())
     }
 
@@ -173,7 +178,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         val next = saved.value.filterNot { it.id == id }
         saved.value = next
         val active = activeListId
-        viewModelScope.launch(Dispatchers.IO) {
+        onDisk {
             store.saveLists(next)
             store.saveActiveListId(active)
         }
@@ -246,6 +251,34 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissVoiceChoices() {
         voiceChoices.value = emptyList()
+    }
+
+    fun addNamed(raw: String): String? {
+        val clean = raw.trim().take(40)
+        if (clean.isBlank()) return "Введите название товара"
+        val found = findProduct(clean, mergeCatalog(extras.value))
+        if (found != null) {
+            addToBasket(found.second, found.first.name)
+            return null
+        }
+        val sectionName = mergeCatalog(extras.value)
+            .firstOrNull { it.name.equals("Прочее", ignoreCase = true) }?.name
+            ?: return "Выберите раздел"
+        val error = addProduct(clean, sectionName)
+        if (error != null) return error
+        val created = findProduct(clean, mergeCatalog(extras.value)) ?: return "Выберите раздел"
+        addToBasket(created.second, created.first.name)
+        return null
+    }
+
+    fun removeChecked() {
+        val removed = lines.value.count { it.checked }
+        if (removed == 0) {
+            notice.value = "Нет отмеченных покупок"
+            return
+        }
+        updateLines { current -> current.filterNot { it.checked } }
+        notice.value = "Убрано купленных: $removed"
     }
 
     fun addToBasket(product: CatalogProduct, sectionName: String) {
@@ -428,7 +461,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     private fun updateTemplate(transform: (List<BasketLine>) -> List<BasketLine>) {
         val next = transform(templateLines.value)
         templateLines.value = next
-        viewModelScope.launch(Dispatchers.IO) { store.saveTemplate(next) }
+        onDisk { store.saveTemplate(next) }
     }
 
     private fun storeCurrent(current: List<BasketLine>, rename: String? = null) {
@@ -448,7 +481,7 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         }
         val lists = saved.value
         val active = activeListId
-        viewModelScope.launch(Dispatchers.IO) {
+        onDisk {
             store.saveBasket(current)
             store.saveLists(lists)
             store.saveActiveListId(active)
@@ -464,7 +497,13 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun persistExtras(value: CatalogExtras) {
-        viewModelScope.launch(Dispatchers.IO) { store.saveExtras(value) }
+        onDisk { store.saveExtras(value) }
+    }
+
+    private fun onDisk(block: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            disk.withLock { block() }
+        }
     }
 
     private fun sectionNames(extras: CatalogExtras): List<String> =

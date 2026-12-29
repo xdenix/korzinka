@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -64,9 +66,23 @@ fun BasketScreen(
     onOpenSettings: () -> Unit,
     onVoice: () -> Unit,
     onLoadTemplate: () -> Unit,
+    onAddNamed: (String) -> String?,
+    onRemoveChecked: () -> Unit,
 ) {
     var folded by rememberSaveable { mutableStateOf("") }
     var confirmNew by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var typedError by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    fun submitNamed() {
+        val error = onAddNamed(typed)
+        typedError = error
+        if (error == null) {
+            typed = ""
+            focus.clearFocus()
+        }
+    }
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
     val grouped = lines
         .groupBy { it.sectionName }
@@ -131,7 +147,8 @@ fun BasketScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Список пуст.")
-                Text("Добавьте покупки из каталога. Лишние убирайте крестиком у строки.")
+                Text("Напишите товар, добавьте из каталога или назовите голосом.")
+                AddNamedField(typed, typedError, { typed = it; typedError = null }, ::submitNamed)
                 Button(
                     onClick = onVoice,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
@@ -141,9 +158,21 @@ fun BasketScreen(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
                 item {
+                    AddNamedField(
+                        typed,
+                        typedError,
+                        { typed = it; typedError = null },
+                        ::submitNamed,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                     Row(modifier = Modifier.padding(horizontal = 8.dp)) {
                         TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                         TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
+                        if (lines.any { it.checked }) {
+                            TextButton(onClick = { confirmClear = true }, colors = winterLinkColors()) {
+                                Text("Убрать купленное")
+                            }
+                        }
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
@@ -193,6 +222,46 @@ fun BasketScreen(
                 onCreateList()
             },
         )
+    }
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Убрать купленное?",
+            text = "Отмеченные товары исчезнут из списка.",
+            confirm = "Убрать",
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                onRemoveChecked()
+            },
+        )
+    }
+}
+
+@Composable
+private fun AddNamedField(
+    value: String,
+    error: String?,
+    onChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Добавить товар") },
+            colors = winterFieldColors(),
+            trailingIcon = {
+                IconButton(onClick = onSubmit) {
+                    Icon(Icons.Filled.Add, contentDescription = "Добавить")
+                }
+            },
+        )
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }
 

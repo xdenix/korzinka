@@ -2,10 +2,12 @@ package ru.project.pokupki
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.project.pokupki.data.CatalogExtras
 import ru.project.pokupki.data.ExtraProduct
+import ru.project.pokupki.data.findProduct
 import ru.project.pokupki.data.mergeCatalog
 import ru.project.pokupki.data.slug
 
@@ -27,6 +29,22 @@ class CatalogMergeTest {
         assertFalse(veggies.custom)
         assertTrue(veggies.products.first { it.name == "Мята" }.custom)
         assertFalse(veggies.products.first { it.name == "Картофель" }.custom)
+    }
+
+    @Test
+    fun findsCatalogProductIgnoringCase() {
+        val catalog = mergeCatalog(CatalogExtras())
+        val milk = findProduct(" молоко ", catalog)
+        assertEquals("Молоко", milk?.second?.name)
+        assertEquals("Молочное и яйца", milk?.first?.name)
+        assertNull(findProduct("ананас", catalog))
+        assertNull(findProduct("   ", catalog))
+    }
+
+    @Test
+    fun findsExtraProduct() {
+        val catalog = mergeCatalog(CatalogExtras(products = listOf(ExtraProduct("Йод", "Прочее"))))
+        assertEquals("Йод", findProduct("йод", catalog)?.second?.name)
     }
 
     @Test

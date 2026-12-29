@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,24 +50,7 @@ fun WinterScene(content: @Composable () -> Unit) {
         animationSpec = infiniteRepeatable(tween(durationMillis = 16000, easing = LinearEasing)),
         label = "fall",
     )
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawWithContent {
-                drawContent()
-                falling.forEach { flake ->
-                    val travel = (flake.phase + fall * flake.speed) % 1f
-                    val y = travel * size.height
-                    val sway = sin((travel + flake.phase) * 6.2831855f) * flake.drift
-                    drawSnowflake(
-                        Offset(flake.x * size.width + sway, y),
-                        flake.radius,
-                        Color.White.copy(alpha = flake.alpha),
-                        (fall * flake.spin + flake.phase) * 360f,
-                    )
-                }
-            },
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(brush = Brush.verticalGradient(sky))
             ornaments.forEach { flake ->
@@ -77,6 +59,17 @@ fun WinterScene(content: @Composable () -> Unit) {
                     flake.radius,
                     Color.White.copy(alpha = flake.alpha),
                     flake.phase * 360f,
+                )
+            }
+            falling.forEach { flake ->
+                val travel = (flake.phase + fall * flake.speed) % 1f
+                val y = travel * size.height
+                val sway = sin((travel + flake.phase) * 6.2831855f) * flake.drift
+                drawSnowflake(
+                    Offset(flake.x * size.width + sway, y),
+                    flake.radius,
+                    Color.White.copy(alpha = flake.alpha),
+                    (fall * flake.spin + flake.phase) * 360f,
                 )
             }
         }

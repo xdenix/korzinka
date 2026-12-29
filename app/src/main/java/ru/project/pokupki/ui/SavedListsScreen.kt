@@ -35,6 +35,7 @@ fun SavedListsScreen(
     onDelete: (String) -> Unit,
 ) {
     var dropId by remember { mutableStateOf<String?>(null) }
+    val visible = lists.filter { it.lines.isNotEmpty() }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = Color.White,
@@ -50,14 +51,14 @@ fun SavedListsScreen(
             )
         },
     ) { padding ->
-        if (lists.isEmpty()) {
+        if (visible.isEmpty()) {
             Text(
                 "Пока нет сохранённых списков. Сохраните корзину, чтобы открыть её в один тап.",
                 modifier = Modifier.padding(padding).padding(24.dp),
             )
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
-                items(lists, key = { it.id }) { list ->
+                items(visible, key = { it.id }) { list ->
                     ListItem(
                         headlineContent = { Text(list.title) },
                         supportingContent = { Text("Товаров: ${list.lines.size}") },

@@ -1,6 +1,8 @@
 package ru.project.pokupki
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -19,7 +21,9 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -61,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PokupkiViewModel by viewModels()
     private val incoming = mutableStateOf(IncomingLink(0, null))
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
         val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
         if (heard.isEmpty()) viewModel.report("Не расслышала") else viewModel.addSpoken(heard)
     }
@@ -96,11 +101,11 @@ class MainActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Назовите продукты")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         }
-        if (recognize.resolveActivity(packageManager) == null) {
+        try {
+            voiceLauncher.launch(recognize)
+        } catch (_: ActivityNotFoundException) {
             viewModel.report("Распознавание речи недоступно")
-            return
         }
-        voiceLauncher.launch(recognize)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -130,6 +135,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
     var screen by rememberSaveable { mutableStateOf("menu") }
     var settingsBack by rememberSaveable { mutableStateOf("menu") }
     var catalogBack by rememberSaveable { mutableStateOf("list") }
+    var savedBack by rememberSaveable { mutableStateOf("menu") }
     var unitFromTemplate by rememberSaveable { mutableStateOf(false) }
     var unitLine by rememberSaveable { mutableStateOf<String?>(null) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
@@ -161,6 +167,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
         screen = when (screen) {
             "catalog" -> catalogBack
             "save" -> "list"
+            "saved" -> savedBack
             "settings" -> settingsBack
             "about" -> "settings"
             else -> "menu"
@@ -168,7 +175,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
     }
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
-        snackbar.showSnackbar(text)
+        snackbar.showSnackbar(text, duration = SnackbarDuration.Long)
         viewModel.consumeMessage()
     }
 
@@ -212,7 +219,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
         )
         "saved" -> SavedListsScreen(
             lists = savedLists,
-            onBack = { screen = "menu" },
+            onBack = { screen = savedBack },
             onOpen = { id ->
                 viewModel.openSaved(id)
                 screen = "list"
@@ -237,15 +244,24 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
                 catalogBack = "list"
                 screen = "catalog"
             },
-            onOpenSaved = { screen = "saved" },
+            onOpenSaved = {
+                savedBack = "list"
+                screen = "saved"
+            },
             onSaveList = { screen = "save" },
             onShare = {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, viewModel.shareText())
                 }
-                context.startActivity(Intent.createChooser(send, "Поделиться списком"))
+                try {
+                    context.startActivity(Intent.createChooser(send, "Поделиться списком"))
+                } catch (_: ActivityNotFoundException) {
+                    viewModel.report("Нечем поделиться")
+                }
             },
+            onAddNamed = viewModel::addNamed,
+            onRemoveChecked = viewModel::removeChecked,
             onChecked = viewModel::setChecked,
             onQuantity = viewModel::setQuantity,
             onUnit = { unitLine = it },
@@ -278,7 +294,10 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
                 screen = "list"
             },
             onOpenDraft = { screen = "list" },
-            onOpenSaved = { screen = "saved" },
+            onOpenSaved = {
+                savedBack = "menu"
+                screen = "saved"
+            },
             onOpenTemplate = { screen = "template" },
             onOpenSettings = {
                 settingsBack = "menu"
@@ -288,7 +307,10 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
     }
         SnackbarHost(
             hostState = snackbar,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(16.dp),
         )
     }
     }

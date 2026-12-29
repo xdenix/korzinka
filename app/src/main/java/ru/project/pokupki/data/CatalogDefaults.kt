@@ -100,6 +100,14 @@ fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
     }
 }
 
+fun findProduct(name: String, sections: List<CatalogSection>): Pair<CatalogSection, CatalogProduct>? {
+    val clean = name.trim()
+    if (clean.isBlank()) return null
+    return sections.asSequence()
+        .flatMap { section -> section.products.map { section to it } }
+        .firstOrNull { it.second.name.equals(clean, ignoreCase = true) }
+}
+
 fun slug(value: String): String =
     value.trim().lowercase()
         .replace('ё', 'е')
