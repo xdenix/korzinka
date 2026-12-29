@@ -2,10 +2,13 @@ package ru.project.pokupki.ui
 
 import android.app.Activity
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -118,4 +121,26 @@ fun sectionColor(name: String): Color {
     sectionColors[name]?.let { return it }
     val index = (name.lowercase().hashCode() and Int.MAX_VALUE) % sectionSwatches.size
     return sectionSwatches[index]
+}
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    dismiss: String = "Отмена",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(confirm) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(dismiss) }
+        },
+    )
 }

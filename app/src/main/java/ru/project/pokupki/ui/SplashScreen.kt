@@ -51,23 +51,28 @@ fun SplashScreen() {
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(
-                painter = painterResource(R.drawable.logo_basket),
-                contentDescription = "Корзинка",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(300.dp)
-                    .graphicsLayer {
-                        val shown = appear.value
-                        alpha = shown
-                        val scale = 0.78f + 0.22f * shown
-                        scaleX = scale
-                        scaleY = scale
-                        rotationZ = (1f - shown) * -8f
-                        translationY = float
-                    },
-            )
+        Image(
+            painter = painterResource(R.drawable.splash_korzinka),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val shown = appear.value
+                    alpha = shown
+                    val scale = 0.78f + 0.22f * shown
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = (1f - shown) * -8f
+                    translationY = float
+                },
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 72.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
                 text = "Корзинка",
                 color = Color.White,

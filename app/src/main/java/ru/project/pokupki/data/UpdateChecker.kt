@@ -79,7 +79,7 @@ object UpdateChecker {
     }
 }
 
-private fun isNewer(remote: String, local: String): Boolean {
+internal fun isNewer(remote: String, local: String): Boolean {
     val left = remote.split('.').map { it.toIntOrNull() ?: 0 }
     val right = local.split('.').map { it.toIntOrNull() ?: 0 }
     val count = maxOf(left.size, right.size)

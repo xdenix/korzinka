@@ -111,10 +111,10 @@ private fun TemplateRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp),
         ) { Text("— ${line.quantity} ${line.unit}", maxLines = 1) }
-        IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }, enabled = line.quantity > 1) {
+        IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }) {
             Text("−")
         }
-        IconButton(onClick = { onQuantity(line.id, line.quantity + 1) }) {
+        IconButton(onClick = { onQuantity(line.id, line.quantity + 1) }, enabled = line.quantity < 99) {
             Text("+")
         }
         IconButton(onClick = { onRemove(line.id) }) {

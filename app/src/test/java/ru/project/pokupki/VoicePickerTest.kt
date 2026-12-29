@@ -54,4 +54,18 @@ class VoicePickerTest {
         assertEquals(listOf("ананас"), pick.unknown)
         assertTrue(pick.text().contains("Не нашла: ананас"))
     }
+
+    @Test
+    fun ignoresFillWordsAndStillAddsMilk() {
+        val pick = VoicePicker.pick("добавь молоко пожалуйста 2 литра", catalog)
+        assertEquals(listOf("Молоко"), pick.added.map { it.name })
+        assertTrue(pick.unknown.isEmpty())
+        assertTrue(pick.unclear.isEmpty())
+    }
+
+    @Test
+    fun unclearBreadAsksToPick() {
+        val pick = VoicePicker.pick("хлеб", catalog)
+        assertTrue(pick.text().contains("Уточните «хлеб»"))
+    }
 }

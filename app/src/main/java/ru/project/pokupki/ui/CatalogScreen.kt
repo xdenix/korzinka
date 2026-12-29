@@ -2,15 +2,18 @@ package ru.project.pokupki.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -48,12 +51,21 @@ fun CatalogScreen(
     onBack: () -> Unit,
     onAdd: (CatalogProduct, String) -> Unit,
     onAddSection: (String) -> String?,
-    onAddProduct: (String, String) -> String?,
+    onAddProduct: (String, String, String) -> String?,
+    onRenameSection: (String, String) -> String?,
+    onEditProduct: (String, String, String, String) -> String?,
+    onRemoveSection: (String) -> String?,
+    onRemoveProduct: (String, String) -> String?,
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var folded by rememberSaveable { mutableStateOf("") }
     var sectionDialog by remember { mutableStateOf(false) }
     var productDialog by remember { mutableStateOf(false) }
+    var editSection by remember { mutableStateOf<String?>(null) }
+    var editProduct by remember { mutableStateOf<CatalogProduct?>(null) }
+    var editProductSection by remember { mutableStateOf("") }
+    var dropSection by remember { mutableStateOf<String?>(null) }
+    var dropProduct by remember { mutableStateOf<Pair<String, String>?>(null) }
     val visible = remember(sections, query) { filterCatalog(sections, query) }
     Scaffold(
         containerColor = Color.Transparent,
@@ -99,44 +111,69 @@ fun CatalogScreen(
                 val open = !folded.split('\u0001').contains(section.id)
                 item(key = "h-${section.id}") {
                     val tint = sectionColor(section.name)
-                    TextButton(
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = tint,
-                            contentColor = NavyDeep,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        onClick = {
-                            val ids = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
-                            if (!ids.add(section.id)) ids.remove(section.id)
-                            folded = ids.joinToString("\u0001")
-                        },
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(if (open) "▾" else "▸")
-                        Text(
-                            text = section.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp),
-                        )
-                        Text(section.products.size.toString())
+                        TextButton(
+                            colors = ButtonDefaults.textButtonColors(
+                                containerColor = tint,
+                                contentColor = NavyDeep,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            onClick = {
+                                val ids = folded.split('\u0001').filter { it.isNotEmpty() }.toMutableSet()
+                                if (!ids.add(section.id)) ids.remove(section.id)
+                                folded = ids.joinToString("\u0001")
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (open) "▾" else "▸")
+                            Text(
+                                text = section.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                            Text(section.products.size.toString())
+                        }
+                        IconButton(onClick = { editSection = section.name }) {
+                            Text("✎", color = Color.White)
+                        }
+                        IconButton(onClick = { dropSection = section.name }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Удалить раздел")
+                        }
                     }
                 }
                 if (!open) return@forEach
                 items(section.products, key = { it.id }) { product ->
                     val added = product.addedKey() in addedKeys
-                    TextButton(
-                        onClick = { onAdd(product, section.name) },
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        colors = winterLinkColors(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Text(
-                            product.name,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp).scrollingName(),
-                        )
-                        if (added) StrawberryMark()
+                        TextButton(
+                            onClick = { onAdd(product, section.name) },
+                            modifier = Modifier.weight(1f),
+                            colors = winterLinkColors(),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text(
+                                "${product.name}, ${product.unit}",
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp).scrollingName(),
+                            )
+                            if (added) StrawberryMark()
+                        }
+                        IconButton(onClick = {
+                            editProduct = product
+                            editProductSection = section.name
+                        }) {
+                            Text("✎", color = Color.White)
+                        }
+                        IconButton(onClick = { dropProduct = product.name to section.name }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Удалить товар")
+                        }
                     }
                 }
             }
@@ -158,10 +195,67 @@ fun CatalogScreen(
         ProductDialog(
             sections = sections,
             onDismiss = { productDialog = false },
-            onSave = { name, section ->
-                val error = onAddProduct(name, section)
+            onSave = { name, section, unit ->
+                val error = onAddProduct(name, section, unit)
                 if (error == null) productDialog = false
                 error
+            },
+        )
+    }
+    val sectionToRename = editSection
+    if (sectionToRename != null) {
+        NameDialog(
+            title = "Раздел",
+            label = "Название",
+            initial = sectionToRename,
+            onDismiss = { editSection = null },
+            onSave = { name ->
+                val error = onRenameSection(sectionToRename, name)
+                if (error == null) editSection = null
+                error
+            },
+        )
+    }
+    val productToEdit = editProduct
+    if (productToEdit != null) {
+        ProductDialog(
+            sections = sections,
+            title = "Товар",
+            initialName = productToEdit.name,
+            initialSection = editProductSection,
+            initialUnit = productToEdit.unit,
+            sectionLocked = true,
+            onDismiss = { editProduct = null },
+            onSave = { name, section, unit ->
+                val error = onEditProduct(section, productToEdit.name, name, unit)
+                if (error == null) editProduct = null
+                error
+            },
+        )
+    }
+    val sectionToDrop = dropSection
+    if (sectionToDrop != null) {
+        ConfirmDialog(
+            title = "Удалить раздел?",
+            text = "Раздел «$sectionToDrop» и товары в нём пропадут из каталога.",
+            confirm = "Удалить",
+            onDismiss = { dropSection = null },
+            onConfirm = {
+                onRemoveSection(sectionToDrop)
+                dropSection = null
+            },
+        )
+    }
+    val productToDrop = dropProduct
+    if (productToDrop != null) {
+        ConfirmDialog(
+            title = "Удалить товар?",
+            text = "«${productToDrop.first}» исчезнет из каталога.",
+            confirm = "Удалить",
+            onDismiss = { dropProduct = null },
+            onConfirm = {
+                onRemoveProduct(productToDrop.first, productToDrop.second)
+                dropProduct = null
             },
         )
     }
@@ -171,10 +265,11 @@ fun CatalogScreen(
 private fun NameDialog(
     title: String,
     label: String,
+    initial: String = "",
     onDismiss: () -> Unit,
     onSave: (String) -> String?,
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -197,15 +292,21 @@ private fun NameDialog(
 private fun ProductDialog(
     sections: List<CatalogSection>,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> String?,
+    onSave: (String, String, String) -> String?,
+    title: String = "Новый товар",
+    initialName: String = "",
+    initialSection: String = sections.firstOrNull()?.name.orEmpty(),
+    initialUnit: String = "шт",
+    sectionLocked: Boolean = false,
 ) {
-    var name by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf(sections.firstOrNull()?.name.orEmpty()) }
+    var name by remember { mutableStateOf(initialName) }
+    var section by remember { mutableStateOf(initialSection) }
+    var unit by remember { mutableStateOf(initialUnit) }
     var expanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новый товар") },
+        title = { Text(title) },
         text = {
             Column {
                 OutlinedTextField(
@@ -215,32 +316,44 @@ private fun ProductDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                ExposedDropdownMenuBox(expanded = expanded && !sectionLocked, onExpandedChange = { if (!sectionLocked) expanded = it }) {
                     OutlinedTextField(
                         value = section,
                         onValueChange = {},
                         readOnly = true,
+                        enabled = !sectionLocked,
                         label = { Text("Раздел") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        trailingIcon = {
+                            if (!sectionLocked) ExposedDropdownMenuDefaults.TrailingIcon(expanded)
+                        },
                         modifier = Modifier.menuAnchor().fillMaxWidth().padding(top = 8.dp),
                     )
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        sections.forEach { item ->
-                            DropdownMenuItem(
-                                text = { Text(item.name) },
-                                onClick = {
-                                    section = item.name
-                                    expanded = false
-                                },
-                            )
+                    if (!sectionLocked) {
+                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            sections.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.name) },
+                                    onClick = {
+                                        section = item.name
+                                        expanded = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = unit,
+                    onValueChange = { unit = it },
+                    label = { Text("Единица измерения") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
                 if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = {
-            TextButton(onClick = { error = onSave(name, section) }) { Text("Сохранить") }
+            TextButton(onClick = { error = onSave(name, section, unit) }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

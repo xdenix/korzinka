@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -39,9 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.R
 import ru.project.pokupki.data.BasketLine
@@ -51,6 +54,7 @@ import ru.project.pokupki.data.BasketLine
 fun BasketScreen(
     lines: List<BasketLine>,
     sectionOrder: List<String>,
+    listTitle: String,
     onBack: () -> Unit,
     onCreateList: () -> Unit,
     onOpenCatalog: () -> Unit,
@@ -64,8 +68,23 @@ fun BasketScreen(
     onOpenSettings: () -> Unit,
     onVoice: () -> Unit,
     onLoadTemplate: () -> Unit,
+    onAddNamed: (String) -> String?,
+    onRemoveChecked: () -> Unit,
 ) {
     var folded by rememberSaveable { mutableStateOf("") }
+    var confirmNew by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var typedError by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    fun submitNamed() {
+        val error = onAddNamed(typed)
+        typedError = error
+        if (error == null) {
+            typed = ""
+            focus.clearFocus()
+        }
+    }
     val order = sectionOrder.withIndex().associate { it.value.lowercase() to it.index }
     val grouped = lines
         .groupBy { it.sectionName }
@@ -78,7 +97,17 @@ fun BasketScreen(
             var menuOpen by remember { mutableStateOf(false) }
             TopAppBar(
                 colors = pokupkiBarColors(),
-                title = { Text("Список покупок") },
+                title = {
+                    TextButton(onClick = onSaveList, colors = winterLinkColors()) {
+                        Text(
+                            text = listTitle.ifBlank { "Список покупок" },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -93,7 +122,7 @@ fun BasketScreen(
                             text = { Text("Создать список покупок") },
                             onClick = {
                                 menuOpen = false
-                                onCreateList()
+                                if (lines.isEmpty()) onCreateList() else confirmNew = true
                             },
                         )
                         DropdownMenuItem(
@@ -130,20 +159,36 @@ fun BasketScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Список пуст.")
-                Text("Добавьте покупки из каталога. Лишние убирайте крестиком у строки.")
+                Text("Напишите товар, добавьте из каталога или назовите голосом.")
+                AddNamedField(typed, typedError, { typed = it; typedError = null }, ::submitNamed)
                 Button(
                     onClick = onVoice,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDeep),
                 ) { Text("Назвать продукты") }
-                TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                 TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
+                TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Название списка") }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
                 item {
+                    AddNamedField(
+                        typed,
+                        typedError,
+                        { typed = it; typedError = null },
+                        ::submitNamed,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                     Row(modifier = Modifier.padding(horizontal = 8.dp)) {
                         TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                         TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
+                    }
+                    TextButton(
+                        onClick = { confirmClear = true },
+                        enabled = lines.any { it.checked },
+                        colors = winterLinkColors(),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text("Удалить купленное")
                     }
                 }
                 grouped.forEach { (section, sectionLines) ->
@@ -180,6 +225,58 @@ fun BasketScreen(
                     }
                 }
             }
+        }
+    }
+    if (confirmNew) {
+        ConfirmDialog(
+            title = "Новый список?",
+            text = "Текущий список останется в сохранённых. Открыть пустой?",
+            confirm = "Создать",
+            onDismiss = { confirmNew = false },
+            onConfirm = {
+                confirmNew = false
+                onCreateList()
+            },
+        )
+    }
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Удалить купленное?",
+            text = "Отмеченные товары исчезнут из списка.",
+            confirm = "Удалить",
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                onRemoveChecked()
+            },
+        )
+    }
+}
+
+@Composable
+private fun AddNamedField(
+    value: String,
+    error: String?,
+    onChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Добавить товар") },
+            colors = winterFieldColors(),
+            trailingIcon = {
+                IconButton(onClick = onSubmit) {
+                    Icon(Icons.Filled.Add, contentDescription = "Добавить")
+                }
+            },
+        )
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -228,10 +325,10 @@ private fun BasketRow(
                 Text("— ${line.quantity} ${line.unit}", color = color, maxLines = 1)
             }
         }
-        IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }, enabled = line.quantity > 1) {
+        IconButton(onClick = { onQuantity(line.id, line.quantity - 1) }) {
             Text("−")
         }
-        IconButton(onClick = { onQuantity(line.id, line.quantity + 1) }) {
+        IconButton(onClick = { onQuantity(line.id, line.quantity + 1) }, enabled = line.quantity < 99) {
             Text("+")
         }
         IconButton(onClick = { onRemove(line.id) }) {

@@ -23,8 +23,10 @@
         return;
       }
       var app = "pokupki://basket?d=" + payload;
+      var fallback = encodeURIComponent("https://xdenix.github.io/korzinka/");
       var intent = "intent://basket?d=" + payload
-        + "#Intent;scheme=pokupki;package=ru.project.pokupki;end";
+        + "#Intent;scheme=pokupki;package=ru.project.pokupki;S.browser_fallback_url="
+        + fallback + ";end";
       var target = /Android/i.test(navigator.userAgent) ? intent : app;
       open.href = target;
       open.addEventListener("click", function (event) {
