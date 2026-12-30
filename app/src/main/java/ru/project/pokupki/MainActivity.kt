@@ -64,6 +64,7 @@ private data class IncomingLink(val generation: Int, val text: String?)
 class MainActivity : ComponentActivity() {
     private val viewModel: PokupkiViewModel by viewModels()
     private val incoming = mutableStateOf(IncomingLink(0, null))
+    private lateinit var screenStay: ScreenStayAwake
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
         val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
@@ -75,12 +76,33 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenStay = ScreenStayAwake(window)
         takeIncoming(intent)
         setContent {
             PokupkiTheme {
                 PokupkiRoot(viewModel, incoming.value, onVoice = ::onMic)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        screenStay.hold()
+    }
+
+    override fun onPause() {
+        screenStay.release()
+        super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) screenStay.hold()
+    }
+
+    override fun onDestroy() {
+        if (::screenStay.isInitialized) screenStay.release()
+        super.onDestroy()
     }
 
     private fun takeIncoming(intent: Intent?) {
@@ -266,6 +288,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
             onAddNamed = viewModel::addNamed,
             onRemoveChecked = viewModel::removeChecked,
             onRename = viewModel::renameLine,
+            onMoveSection = viewModel::moveLine,
             onChecked = viewModel::setChecked,
             onQuantity = viewModel::setQuantity,
             onUnit = { unitLine = it },

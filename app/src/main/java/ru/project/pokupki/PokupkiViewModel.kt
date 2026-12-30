@@ -328,6 +328,33 @@ class PokupkiViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
+    fun moveLine(id: String, sectionName: String): String? {
+        val dest = catalog.value.firstOrNull { it.name.equals(sectionName.trim(), ignoreCase = true) }
+            ?: return "Выберите раздел"
+        val line = lines.value.firstOrNull { it.id == id } ?: return "Товар не найден"
+        updateLines { current ->
+            current.map { item ->
+                if (item.id != id) item
+                else moveBasketLine(item, dest.id, dest.name)
+            }
+        }
+        val found = findProduct(line.name, catalog.value)
+        if (found != null && !found.first.name.equals(dest.name, ignoreCase = true)) {
+            applyProductEdit(
+                extras.value,
+                found.first.name,
+                dest.name,
+                found.second.name,
+                found.second.name,
+                line.unit,
+            ).extras?.let { next ->
+                extras.value = next
+                persistExtras(next)
+            }
+        }
+        return null
+    }
+
     fun setChecked(id: String, checked: Boolean) {
         updateLines { current -> current.map { if (it.id == id) it.copy(checked = checked) else it } }
     }
@@ -574,3 +601,6 @@ private fun List<BasketLine>.withCapitalizedNames(): List<BasketLine> = map { li
     val capped = capitalizeItemName(line.name)
     if (capped == line.name) line else line.copy(name = capped)
 }
+
+internal fun moveBasketLine(line: BasketLine, sectionId: String, sectionName: String): BasketLine =
+    line.copy(sectionId = sectionId, sectionName = sectionName)
