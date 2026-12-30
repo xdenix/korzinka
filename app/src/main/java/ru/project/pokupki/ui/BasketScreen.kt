@@ -1,13 +1,19 @@
 package ru.project.pokupki.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.R
 import ru.project.pokupki.data.BasketLine
+import ru.project.pokupki.data.capitalizeItemName
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,13 +78,25 @@ fun BasketScreen(
     onLoadTemplate: () -> Unit,
     onAddNamed: (String) -> String?,
     onRemoveChecked: () -> Unit,
+    onRename: (String, String) -> String?,
+    onMoveSection: (String, String) -> String?,
 ) {
     var folded by rememberSaveable { mutableStateOf("") }
     var confirmNew by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmSelected by remember { mutableStateOf(false) }
+    var selectedId by rememberSaveable { mutableStateOf("") }
+    var renameId by remember { mutableStateOf<String?>(null) }
+    var moveId by remember { mutableStateOf<String?>(null) }
+    var editMenu by remember { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
     var typedError by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
+    val selectedLine = lines.firstOrNull { it.id == selectedId }
+    LaunchedEffect(lines, selectedId) {
+        if (selectedId.isNotEmpty() && lines.none { it.id == selectedId }) selectedId = ""
+        if (selectedId.isEmpty()) editMenu = false
+    }
     fun submitNamed() {
         val error = onAddNamed(typed)
         typedError = error
@@ -182,6 +202,57 @@ fun BasketScreen(
                         TextButton(onClick = onSaveList, colors = winterLinkColors()) { Text("Сохранить список") }
                         TextButton(onClick = onLoadTemplate, colors = winterLinkColors()) { Text("Шаблон") }
                     }
+                    if (selectedLine == null) {
+                        Text(
+                            text = "Нажмите на товар, чтобы выбрать.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Выбрано: ${selectedLine.name}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        )
+                        Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+                            TextButton(
+                                onClick = { editMenu = true },
+                                colors = winterLinkColors(),
+                            ) {
+                                Text("Изменить")
+                            }
+                            DropdownMenu(expanded = editMenu, onDismissRequest = { editMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Переименовать") },
+                                    onClick = {
+                                        editMenu = false
+                                        renameId = selectedId
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Изменить раздел") },
+                                    onClick = {
+                                        editMenu = false
+                                        moveId = selectedId
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Единица измерения") },
+                                    onClick = {
+                                        editMenu = false
+                                        onUnit(selectedId)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить") },
+                                    onClick = {
+                                        editMenu = false
+                                        confirmSelected = true
+                                    },
+                                )
+                            }
+                        }
+                    }
                     TextButton(
                         onClick = { confirmClear = true },
                         enabled = lines.any { it.checked },
@@ -220,7 +291,15 @@ fun BasketScreen(
                     if (open) {
                         val sorted = sectionLines.sortedWith(compareBy({ it.checked }, { it.name }))
                         items(sorted, key = { it.id }) { line ->
-                            BasketRow(line, onChecked, onQuantity, onUnit, onRemove)
+                            BasketRow(
+                                line = line,
+                                selected = line.id == selectedId,
+                                onSelect = { selectedId = if (selectedId == line.id) "" else line.id },
+                                onChecked = onChecked,
+                                onQuantity = onQuantity,
+                                onUnit = onUnit,
+                                onRemove = onRemove,
+                            )
                         }
                     }
                 }
@@ -248,6 +327,45 @@ fun BasketScreen(
             onConfirm = {
                 confirmClear = false
                 onRemoveChecked()
+            },
+        )
+    }
+    if (confirmSelected && selectedLine != null) {
+        ConfirmDialog(
+            title = "Удалить товар?",
+            text = "«${selectedLine.name}» исчезнет из списка.",
+            confirm = "Удалить",
+            onDismiss = { confirmSelected = false },
+            onConfirm = {
+                val id = selectedLine.id
+                confirmSelected = false
+                selectedId = ""
+                onRemove(id)
+            },
+        )
+    }
+    val lineToRename = renameId?.let { id -> lines.firstOrNull { it.id == id } }
+    if (lineToRename != null) {
+        RenameItemDialog(
+            initial = lineToRename.name,
+            onDismiss = { renameId = null },
+            onSave = { name ->
+                val error = onRename(lineToRename.id, name)
+                if (error == null) renameId = null
+                error
+            },
+        )
+    }
+    val lineToMove = moveId?.let { id -> lines.firstOrNull { it.id == id } }
+    if (lineToMove != null) {
+        MoveSectionDialog(
+            sections = sectionOrder,
+            initial = lineToMove.sectionName,
+            onDismiss = { moveId = null },
+            onSave = { section ->
+                val error = onMoveSection(lineToMove.id, section)
+                if (error == null) moveId = null
+                error
             },
         )
     }
@@ -281,9 +399,95 @@ private fun AddNamedField(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoveSectionDialog(
+    sections: List<String>,
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> String?,
+) {
+    var section by remember { mutableStateOf(initial) }
+    var expanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Раздел") },
+        text = {
+            Column {
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                    OutlinedTextField(
+                        value = section,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Раздел") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        sections.forEach { name ->
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = {
+                                    section = name
+                                    expanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                if (error != null) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { error = onSave(section) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
+@Composable
+private fun RenameItemDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> String?,
+) {
+    var name by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Название товара") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    label = { Text("Название") },
+                    singleLine = true,
+                )
+                if (error != null) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { error = onSave(name) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
 @Composable
 private fun BasketRow(
     line: BasketLine,
+    selected: Boolean,
+    onSelect: () -> Unit,
     onChecked: (String, Boolean) -> Unit,
     onQuantity: (String, Int) -> Unit,
     onUnit: (String) -> Unit,
@@ -292,7 +496,11 @@ private fun BasketRow(
     val color = if (line.checked) Color.White.copy(alpha = 0.65f) else Color.White
     val decoration = if (line.checked) TextDecoration.LineThrough else TextDecoration.None
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(
@@ -309,7 +517,7 @@ private fun BasketRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = line.name,
+                text = capitalizeItemName(line.name),
                 color = color,
                 textDecoration = decoration,
                 maxLines = 1,

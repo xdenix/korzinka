@@ -54,6 +54,7 @@ data class CatalogExtras(
     val renamedSections: Map<String, String> = emptyMap(),
     val renamedProducts: Map<String, String> = emptyMap(),
     val units: Map<String, String> = emptyMap(),
+    val movedProducts: Map<String, String> = emptyMap(),
 )
 
 @Serializable

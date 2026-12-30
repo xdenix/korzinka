@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import ru.project.pokupki.data.BasketLine
+import ru.project.pokupki.data.capitalizeItemName
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,7 +101,7 @@ private fun TemplateRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = line.name,
+            text = capitalizeItemName(line.name),
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.weight(1f).scrollingName(),

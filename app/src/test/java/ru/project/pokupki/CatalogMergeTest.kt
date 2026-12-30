@@ -96,6 +96,15 @@ class CatalogMergeTest {
     }
 
     @Test
+    fun extraProductNameIsCapitalized() {
+        val extras = CatalogExtras(products = listOf(ExtraProduct("йод", "Прочее")))
+        val product = mergeCatalog(extras).first { it.name == "Прочее" }.products.first {
+            it.name.equals("йод", ignoreCase = true)
+        }
+        assertEquals("Йод", product.name)
+    }
+
+    @Test
     fun oldExtrasJsonStillMerges() {
         val json = Json { ignoreUnknownKeys = true }
         val extras = json.decodeFromString<CatalogExtras>(
@@ -106,5 +115,6 @@ class CatalogMergeTest {
         assertTrue(pharmacy.custom)
         assertTrue(extras.hiddenSections.isEmpty())
         assertTrue(extras.renamedProducts.isEmpty())
+        assertTrue(extras.movedProducts.isEmpty())
     }
 }
