@@ -265,6 +265,7 @@ private fun PokupkiRoot(viewModel: PokupkiViewModel, incoming: IncomingLink, onV
             },
             onAddNamed = viewModel::addNamed,
             onRemoveChecked = viewModel::removeChecked,
+            onRename = viewModel::renameLine,
             onChecked = viewModel::setChecked,
             onQuantity = viewModel::setQuantity,
             onUnit = { unitLine = it },

@@ -1,5 +1,7 @@
 package ru.project.pokupki.data
 
+import java.util.Locale
+
 object CatalogDefaults {
     val sections: List<Pair<String, List<String>>> = listOf(
         "Овощи, фрукты, зелень" to listOf(
@@ -108,7 +110,7 @@ fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
                 val unit = extras.units[pkey] ?: extra?.unit?.ifBlank { null } ?: "шт"
                 CatalogProduct(
                     id = "$id:${slug(originalItem)}",
-                    name = displayItem,
+                    name = capitalizeItemName(displayItem),
                     sectionId = id,
                     custom = extra != null,
                     unit = unit,
@@ -132,3 +134,13 @@ fun slug(value: String): String =
         .replace(Regex("[^a-zа-я0-9]+"), "-")
         .trim('-')
         .ifBlank { "item" }
+
+private val itemLocale = Locale.forLanguageTag("ru")
+
+fun capitalizeItemName(raw: String): String {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return clean
+    return clean.replaceFirstChar { ch ->
+        if (ch.isLowerCase()) ch.titlecase(itemLocale) else ch.toString()
+    }
+}
