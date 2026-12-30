@@ -53,7 +53,7 @@ fun CatalogScreen(
     onAddSection: (String) -> String?,
     onAddProduct: (String, String, String) -> String?,
     onRenameSection: (String, String) -> String?,
-    onEditProduct: (String, String, String, String) -> String?,
+    onEditProduct: (String, String, String, String, String) -> String?,
     onRemoveSection: (String) -> String?,
     onRemoveProduct: (String, String) -> String?,
 ) {
@@ -224,10 +224,9 @@ fun CatalogScreen(
             initialName = productToEdit.name,
             initialSection = editProductSection,
             initialUnit = productToEdit.unit,
-            sectionLocked = true,
             onDismiss = { editProduct = null },
             onSave = { name, section, unit ->
-                val error = onEditProduct(section, productToEdit.name, name, unit)
+                val error = onEditProduct(editProductSection, section, productToEdit.name, name, unit)
                 if (error == null) editProduct = null
                 error
             },
@@ -297,7 +296,6 @@ private fun ProductDialog(
     initialName: String = "",
     initialSection: String = sections.firstOrNull()?.name.orEmpty(),
     initialUnit: String = "шт",
-    sectionLocked: Boolean = false,
 ) {
     var name by remember { mutableStateOf(initialName) }
     var section by remember { mutableStateOf(initialSection) }
@@ -316,29 +314,24 @@ private fun ProductDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ExposedDropdownMenuBox(expanded = expanded && !sectionLocked, onExpandedChange = { if (!sectionLocked) expanded = it }) {
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                     OutlinedTextField(
                         value = section,
                         onValueChange = {},
                         readOnly = true,
-                        enabled = !sectionLocked,
                         label = { Text("Раздел") },
-                        trailingIcon = {
-                            if (!sectionLocked) ExposedDropdownMenuDefaults.TrailingIcon(expanded)
-                        },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth().padding(top = 8.dp),
                     )
-                    if (!sectionLocked) {
-                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            sections.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(item.name) },
-                                    onClick = {
-                                        section = item.name
-                                        expanded = false
-                                    },
-                                )
-                            }
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        sections.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.name) },
+                                onClick = {
+                                    section = item.name
+                                    expanded = false
+                                },
+                            )
                         }
                     }
                 }

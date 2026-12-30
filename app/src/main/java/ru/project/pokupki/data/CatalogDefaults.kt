@@ -102,6 +102,7 @@ fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
             products = items.mapNotNull { originalItem ->
                 val pkey = catalogKey(original, originalItem)
                 if (pkey in hiddenProducts) return@mapNotNull null
+                if (extras.movedProducts.containsKey(pkey)) return@mapNotNull null
                 val displayItem = extras.renamedProducts[pkey] ?: originalItem
                 val extra = extras.products.firstOrNull {
                     it.name.equals(originalItem, ignoreCase = true) &&
@@ -115,9 +116,34 @@ fun mergeCatalog(extras: CatalogExtras): List<CatalogSection> {
                     custom = extra != null,
                     unit = unit,
                 )
-            },
+            } + movedIntoSection(original, id, extras, hiddenProducts),
         )
     }
+}
+
+private fun movedIntoSection(
+    destOriginal: String,
+    destId: String,
+    extras: CatalogExtras,
+    hiddenProducts: Set<String>,
+): List<CatalogProduct> = extras.movedProducts.mapNotNull { (key, dest) ->
+    if (!dest.equals(destOriginal, ignoreCase = true)) return@mapNotNull null
+    if (key in hiddenProducts) return@mapNotNull null
+    val origSecLower = key.substringBefore("|")
+    if (origSecLower == destOriginal.lowercase()) return@mapNotNull null
+    val origNameLower = key.substringAfter("|")
+    val origItem = CatalogDefaults.sections
+        .firstOrNull { it.first.lowercase() == origSecLower }
+        ?.second
+        ?.firstOrNull { it.lowercase() == origNameLower }
+        ?: origNameLower
+    val displayItem = extras.renamedProducts[key] ?: origItem
+    CatalogProduct(
+        id = "$destId:${slug(origItem)}",
+        name = capitalizeItemName(displayItem),
+        sectionId = destId,
+        unit = extras.units[key] ?: "шт",
+    )
 }
 
 fun findProduct(name: String, sections: List<CatalogSection>): Pair<CatalogSection, CatalogProduct>? {
@@ -143,4 +169,138 @@ fun capitalizeItemName(raw: String): String {
     return clean.replaceFirstChar { ch ->
         if (ch.isLowerCase()) ch.titlecase(itemLocale) else ch.toString()
     }
+}
+
+data class CatalogEdit(
+    val extras: CatalogExtras? = null,
+    val error: String? = null,
+)
+
+fun originalSection(display: String, extras: CatalogExtras): String {
+    extras.renamedSections.entries.firstOrNull { it.value.equals(display, ignoreCase = true) }?.let { return it.key }
+    CatalogDefaults.sections.map { it.first }.firstOrNull { it.equals(display, ignoreCase = true) }?.let { return it }
+    extras.sections.firstOrNull { it.equals(display, ignoreCase = true) }?.let { return it }
+    return display
+}
+
+fun originalProduct(originalSection: String, display: String, extras: CatalogExtras): String {
+    val prefix = "${originalSection.lowercase()}|"
+    extras.renamedProducts.entries.firstOrNull {
+        it.key.startsWith(prefix) && it.value.equals(display, ignoreCase = true)
+    }?.let { return it.key.substringAfter("|") }
+    return display
+}
+
+fun applyProductEdit(
+    extras: CatalogExtras,
+    oldSection: String,
+    newSection: String,
+    oldName: String,
+    newName: String,
+    unit: String,
+): CatalogEdit {
+    val clean = capitalizeItemName(newName.trim().take(40))
+    if (clean.isBlank()) return CatalogEdit(error = "Введите название товара")
+    val cleanUnit = unit.trim().take(12).ifBlank { "шт" }
+    val catalog = mergeCatalog(extras)
+    val source = catalog.firstOrNull { it.name.equals(oldSection.trim(), ignoreCase = true) }
+        ?: return CatalogEdit(error = "Товар не найден")
+    if (source.products.none { it.name.equals(oldName, ignoreCase = true) }) {
+        return CatalogEdit(error = "Товар не найден")
+    }
+    val dest = catalog.firstOrNull { it.name.equals(newSection.trim(), ignoreCase = true) }
+        ?: return CatalogEdit(error = "Выберите раздел")
+    val sameSection = source.name.equals(dest.name, ignoreCase = true)
+    val clash = dest.products.any { product ->
+        val self = sameSection && product.name.equals(oldName, ignoreCase = true)
+        !self && product.name.equals(clean, ignoreCase = true)
+    }
+    if (clash) return CatalogEdit(error = "Такой товар уже есть в разделе")
+    val sourceOriginal = originalSection(source.name, extras)
+    val destOriginal = originalSection(dest.name, extras)
+    val extraIndex = extras.products.indexOfFirst { extra ->
+        extra.name.equals(oldName, ignoreCase = true) &&
+            (extra.section.equals(oldSection, ignoreCase = true) || extra.section.equals(sourceOriginal, ignoreCase = true))
+    }
+    if (extraIndex >= 0) {
+        val next = extras.products.toMutableList()
+        next[extraIndex] = next[extraIndex].copy(name = clean, unit = cleanUnit, section = destOriginal)
+        return CatalogEdit(extras = extras.copy(products = next))
+    }
+    val key = builtinKeyFor(source.name, oldName, extras)
+        ?: catalogKey(sourceOriginal, originalProduct(sourceOriginal, oldName, extras))
+    val home = key.substringBefore("|")
+    val originalItem = displayNameForKey(key, CatalogExtras())
+    val names = extras.renamedProducts.toMutableMap()
+    if (clean.equals(originalItem, ignoreCase = true)) names.remove(key) else names[key] = clean
+    val moved = extras.movedProducts.toMutableMap()
+    if (destOriginal.equals(home, ignoreCase = true)) moved.remove(key) else moved[key] = destOriginal
+    return CatalogEdit(
+        extras = extras.copy(
+            renamedProducts = names,
+            units = extras.units + (key to cleanUnit),
+            movedProducts = moved,
+        ),
+    )
+}
+
+fun applyProductRemove(extras: CatalogExtras, name: String, sectionName: String): CatalogExtras {
+    val originalSec = originalSection(sectionName, extras)
+    val extraGone = extras.copy(
+        products = extras.products.filterNot {
+            it.name.equals(name, ignoreCase = true) &&
+                (it.section.equals(sectionName, ignoreCase = true) || it.section.equals(originalSec, ignoreCase = true))
+        },
+    )
+    if (extraGone.products.size != extras.products.size) return extraGone
+    val key = builtinKeyFor(sectionName, name, extras)
+        ?: catalogKey(originalSec, originalProduct(originalSec, name, extras))
+    return extras.copy(
+        hiddenProducts = (extras.hiddenProducts + key).distinct(),
+        movedProducts = extras.movedProducts - key,
+    )
+}
+
+fun applySectionRemove(extras: CatalogExtras, name: String): CatalogExtras {
+    val clean = name.trim()
+    return if (extras.sections.any { it.equals(clean, ignoreCase = true) }) {
+        extras.copy(
+            sections = extras.sections.filterNot { it.equals(clean, ignoreCase = true) },
+            products = extras.products.filterNot { it.section.equals(clean, ignoreCase = true) },
+            movedProducts = extras.movedProducts.filterValues { !it.equals(clean, ignoreCase = true) },
+        )
+    } else {
+        val original = originalSection(clean, extras)
+        extras.copy(
+            hiddenSections = (extras.hiddenSections + original.lowercase()).distinct(),
+            movedProducts = extras.movedProducts.filterValues { !it.equals(original, ignoreCase = true) },
+        )
+    }
+}
+
+internal fun builtinKeyFor(sectionDisplay: String, nameDisplay: String, extras: CatalogExtras): String? {
+    val sectionOriginal = originalSection(sectionDisplay, extras)
+    extras.movedProducts.entries.firstOrNull { (key, dest) ->
+        dest.equals(sectionOriginal, ignoreCase = true) &&
+            displayNameForKey(key, extras).equals(nameDisplay, ignoreCase = true)
+    }?.let { return it.key }
+    val origName = originalProduct(sectionOriginal, nameDisplay, extras)
+    val key = catalogKey(sectionOriginal, origName)
+    val builtins = CatalogDefaults.sections
+        .firstOrNull { it.first.equals(sectionOriginal, ignoreCase = true) }
+        ?.second
+        .orEmpty()
+    if (builtins.any { it.equals(origName, ignoreCase = true) }) return key
+    return null
+}
+
+private fun displayNameForKey(key: String, extras: CatalogExtras): String {
+    extras.renamedProducts[key]?.let { return it }
+    val sectionLower = key.substringBefore("|")
+    val nameLower = key.substringAfter("|")
+    CatalogDefaults.sections.firstOrNull { it.first.lowercase() == sectionLower }
+        ?.second
+        ?.firstOrNull { it.lowercase() == nameLower }
+        ?.let { return it }
+    return nameLower
 }

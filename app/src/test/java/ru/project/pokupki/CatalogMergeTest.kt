@@ -115,5 +115,6 @@ class CatalogMergeTest {
         assertTrue(pharmacy.custom)
         assertTrue(extras.hiddenSections.isEmpty())
         assertTrue(extras.renamedProducts.isEmpty())
+        assertTrue(extras.movedProducts.isEmpty())
     }
 }
